@@ -105,3 +105,19 @@ Sent from telemetry layer to `agent-core`:
 - **Data & Telemetry:** BigQuery streaming ingestion + in-memory sliding window queue.
 - **Agent Skill Standard:** Google Agent Skills (`.agents/skills/*/SKILL.md`) using progressive disclosure.
 - **Development Environment:** Standalone Google Antigravity IDE, Google AI Studio, Vertex AI.
+
+---
+
+## 6. Automated Team Progress Tracking Mandate
+
+All agents working in this repository **must** keep roadmap progress continuously updated via the zero-setup skill `.agents/skills/dev-progress-tracker/SKILL.md`:
+
+- **Source of Truth (conflict-free):** `tracking/spandan.json`, `tracking/mayur.json`, `tracking/santosh.json`, and `tracking/team.json`.
+- **Unified Board (auto-generated):** `PROGRESS.md` (never edit manually; regenerated deterministically by `python .agents/skills/dev-progress-tracker/scripts/tracker.py sync`).
+- **Mandatory Workflow:**
+  1. Run `tracker.py whoami` to confirm the active developer (auto-detected from `dev-spandan` / `dev-mayur` / `dev-santosh` branch or `git config`).
+  2. Run `tracker.py next` to pick active or unblocked tasks.
+  3. Mark tasks `in_progress` when starting work, and `done` (with `--note` verification evidence) or `blocked` (with `--blocker`) when finishing or pausing.
+  4. **Strict Ownership:** Only edit your own `tracking/<dev>.json` (or `tracking/team.json` for shared `TM-*` tasks). Never edit another developer's JSON file.
+  5. **Commit & Push Together:** Run `tracker.py validate` and always stage `tracking/<dev>.json` + `PROGRESS.md` in the same commit pushed to your remote branch.
+  6. **Conflict Recovery:** If `PROGRESS.md` conflicts during a merge/rebase, run `tracker.py sync` and stage `PROGRESS.md`.

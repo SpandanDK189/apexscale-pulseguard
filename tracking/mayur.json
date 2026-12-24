@@ -1,0 +1,135 @@
+{
+  "developer": "mayur",
+  "display_name": "Mayur",
+  "role": "Agentic Core, AI/ML Forecaster & Skills",
+  "branch": "dev-mayur",
+  "id_prefix": "MY",
+  "last_updated": "2026-12-24T07:00:00Z",
+  "tasks": [
+    {
+      "id": "MY-01",
+      "phase": "Phase 0: Baseline",
+      "title": "Build Python autonomous agent loop, Pydantic models & 2000ms fail-safe watchdog",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Completed",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "agent-core/agent_loop.py, models.py, watchdog.py",
+      "commit_ref": "",
+      "notes": "Currently runs deterministic rule-based reasoning in --dry-run mode.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "MY-02",
+      "phase": "Phase 0: Baseline",
+      "title": "Author Google Agent Skills (proactive-scaler, telemetry-inventory-guard)",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Completed",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": ".agents/skills/proactive-scaler/ & telemetry-inventory-guard/",
+      "commit_ref": "",
+      "notes": "Progressive-disclosure SKILL.md definitions aligned with GEMINI.md guardrails.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "MY-03",
+      "phase": "Phase 2: Production Tech",
+      "title": "Define versioned v2 JSON contracts for Shadow Mode counterfactuals & Vertex AI outputs",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 1-2",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "contracts/ JSON schemas (v2)",
+      "commit_ref": "",
+      "notes": "Added engineering gap: unblocks Spandan (adapters) and Santosh (dashboard live/shadow mode).",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "MY-04",
+      "phase": "Phase 2: Production Tech",
+      "title": "Integrate real Google Gemini via Vertex AI (Structured Output Mode)",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 1-2",
+      "depends_on": [
+        "MY-03",
+        "SP-05"
+      ],
+      "blocker": "",
+      "deliverable": "agent-core/reasoning_engine.py (Vertex AI client)",
+      "commit_ref": "",
+      "notes": "Use Gemini for multi-signal correlation, incident explanations, and policy reasoning within 2000ms budget.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "MY-05",
+      "phase": "Phase 2: Production Tech",
+      "title": "Build fast <100ms statistical/ML traffic slope forecaster (ARIMA/Prophet/GBM)",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 2-4",
+      "depends_on": [
+        "TM-02"
+      ],
+      "blocker": "",
+      "deliverable": "agent-core/forecaster.py",
+      "commit_ref": "",
+      "notes": "Keep the sub-second critical scaling path fast and deterministic; validate on real traces.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "MY-06",
+      "phase": "Phase 2: Production Tech",
+      "title": "Build Shadow Mode counterfactual engine (predicted pre-scales & 503s prevented)",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 3-6",
+      "depends_on": [
+        "MY-03",
+        "MY-04",
+        "SP-07"
+      ],
+      "blocker": "",
+      "deliverable": "agent-core/shadow_mode.py",
+      "commit_ref": "",
+      "notes": "Primary risk-free sales wedge: observe customer autoscaler and quantify counterfactual impact.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "MY-07",
+      "phase": "Phase 2: Production Tech",
+      "title": "Add unit, <2000ms latency-budget & guardrail/hallucination regression tests",
+      "status": "pending",
+      "priority": "P1",
+      "target_weeks": "Weeks 5-8",
+      "depends_on": [
+        "MY-04"
+      ],
+      "blocker": "",
+      "deliverable": "agent-core/tests/",
+      "commit_ref": "",
+      "notes": "Added engineering gap: enforce schema validity, [1,15] clamp, 0.85 gate, and watchdog fallback.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "MY-08",
+      "phase": "Phase 3: Scale & Pilots",
+      "title": "Add Gemini marketing-calendar ingestion & automated post-incident runbook generation",
+      "status": "pending",
+      "priority": "P2",
+      "target_weeks": "Weeks 6-10",
+      "depends_on": [
+        "MY-04"
+      ],
+      "blocker": "",
+      "deliverable": "agent-core/runbooks/ & calendar parser",
+      "commit_ref": "",
+      "notes": "Also supports pivot Option A if sudden-spike lead times prove too short.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    }
+  ]
+}

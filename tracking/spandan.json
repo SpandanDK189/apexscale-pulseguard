@@ -1,0 +1,159 @@
+{
+  "developer": "spandan",
+  "display_name": "Spandan",
+  "role": "Backend, Telemetry, Cloud Runtime & Security",
+  "branch": "dev-spandan",
+  "id_prefix": "SP",
+  "last_updated": "2026-12-24T07:00:00Z",
+  "tasks": [
+    {
+      "id": "SP-01",
+      "phase": "Phase 0: Baseline",
+      "title": "Build Go 15s sliding-window telemetry interceptor + live BigQuery streaming",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Completed",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "telemetry-interceptor/",
+      "commit_ref": "",
+      "notes": "Go 15s sliding-window proxy with live BigQuery streaming to pulseguard_telemetry.telemetry_events.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-02",
+      "phase": "Phase 0: Baseline",
+      "title": "Build deterministic Go Cloud Run scaler guardrails & 2000ms watchdog",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Completed",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "agent-core/scaler/",
+      "commit_ref": "",
+      "notes": "Clamps min_instances [1,15], max_instances <= 30, confidence >= 0.85, 2000ms circuit breaker.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-03",
+      "phase": "Phase 0: Baseline",
+      "title": "Deploy pulseguard-interceptor service to Google Cloud Run (asia-south1)",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Completed",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "Cloud Run service: pulseguard-interceptor",
+      "commit_ref": "df98261",
+      "notes": "Verified live HTTP 200 on /telemetry/window in asia-south1.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-04",
+      "phase": "Phase 0: Baseline & Hygiene",
+      "title": "Fix & verify live Cloud Run deployments for pulseguard-store and pulseguard-dashboard",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 1-2",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "Healthy Cloud Run URLs for pulseguard-store & pulseguard-dashboard",
+      "commit_ref": "",
+      "notes": "Added engineering gap: resolve startup probe failures on both remaining Cloud Run services.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-05",
+      "phase": "Phase 2: Production Tech",
+      "title": "Replace static gcp-key.json auth with GCP Workload Identity / ADC",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 1-2",
+      "depends_on": [
+        "SP-03"
+      ],
+      "blocker": "",
+      "deliverable": "Zero-key auth in telemetry-interceptor/ & agent-core/",
+      "commit_ref": "",
+      "notes": "Use attached service account Workload Identity in Cloud Run and ADC locally.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-06",
+      "phase": "Phase 2: Production Tech",
+      "title": "Implement live Cloud Run Admin API v2 projects.locations.services.patch behind --live-scale flag",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 1-2",
+      "depends_on": [
+        "SP-05"
+      ],
+      "blocker": "",
+      "deliverable": "Guarded live scaler patching min_instances end-to-end",
+      "commit_ref": "",
+      "notes": "Prove a real Cloud Run service scales dynamically from a live telemetry signal.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-07",
+      "phase": "Phase 2: Production Tech",
+      "title": "Build non-proxy telemetry ingestion adapters (OTel, Cloud Monitoring, LB logs, Prometheus)",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 3-6",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "telemetry-interceptor/adapters/",
+      "commit_ref": "",
+      "notes": "Eliminate requirement to put PulseGuard proxy inline on customer production traffic.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-08",
+      "phase": "Phase 2: Production Tech",
+      "title": "Add production security basics: Secret Manager, audit logs, least-privilege IAM & kill switch",
+      "status": "pending",
+      "priority": "P1",
+      "target_weeks": "Weeks 3-6",
+      "depends_on": [
+        "SP-06"
+      ],
+      "blocker": "",
+      "deliverable": "Security hardening & immutable scaling audit log",
+      "commit_ref": "",
+      "notes": "Include instant manual kill switch and SOC 2 readiness foundations.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-09",
+      "phase": "Phase 2: Production Tech",
+      "title": "Set up full CI/CD test suite in GitHub Actions (Go, Python, React, container scan)",
+      "status": "pending",
+      "priority": "P1",
+      "target_weeks": "Weeks 5-8",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": ".github/workflows/ci.yml",
+      "commit_ref": "",
+      "notes": "Added engineering gap: automate go test, pytest, vite build, and image vulnerability checks.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-10",
+      "phase": "Phase 3: Scale & Pilots",
+      "title": "Add GKE actuation adapter (HPA / KEDA scaling) for enterprise Kubernetes pilots",
+      "status": "pending",
+      "priority": "P2",
+      "target_weeks": "Months 3-6",
+      "depends_on": [
+        "SP-06",
+        "SP-07"
+      ],
+      "blocker": "",
+      "deliverable": "agent-core/scaler/ GKE adapter",
+      "commit_ref": "",
+      "notes": "GCP-first expansion before AWS (ECS/EKS/Lambda) and Azure (Container Apps/AKS).",
+      "updated_at": "2026-12-24T07:00:00Z"
+    }
+  ]
+}

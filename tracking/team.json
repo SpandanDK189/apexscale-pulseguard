@@ -1,0 +1,99 @@
+{
+  "developer": "team",
+  "display_name": "Team (Shared)",
+  "role": "Shared Validation, Pilots, GTM & Company Setup",
+  "branch": "main",
+  "id_prefix": "TM",
+  "last_updated": "2026-12-24T07:00:00Z",
+  "tasks": [
+    {
+      "id": "TM-01",
+      "phase": "Phase 0: Baseline",
+      "title": "Publish honest baseline gap audit & 90-day production roadmap (ROADMAP.md)",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Completed",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "ROADMAP.md",
+      "commit_ref": "3a35dd0",
+      "notes": "Committed and pushed to origin/dev-spandan.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "TM-02",
+      "phase": "Phase 1: Validation",
+      "title": "Conduct 20-30 SRE/engineering discovery interviews & collect 3-5 real traffic traces",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 1-4",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "Interview log & lead-time validation verdict",
+      "commit_ref": "",
+      "notes": "Hard stop/pivot gate: if median warning lead time < cold-start time, pivot to calendar/social triggers or inventory focus.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "TM-03",
+      "phase": "Phase 3: Design Partner Pilots",
+      "title": "Sign 2-3 design partner LOIs for 4-week Shadow Mode -> Guarded Active Mode pilots",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 5-8",
+      "depends_on": [
+        "MY-06",
+        "SN-05"
+      ],
+      "blocker": "",
+      "deliverable": "2-3 signed pilot LOIs",
+      "commit_ref": "",
+      "notes": "Target D2C, quick-commerce, ticketing, edtech, or fintech teams on Cloud Run/GKE.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "TM-04",
+      "phase": "Phase 4: Ecosystem & GTM",
+      "title": "Verify eligibility & apply to Google for Startups, Accelerator India & AWS Activate",
+      "status": "pending",
+      "priority": "P1",
+      "target_weeks": "Weeks 5-8",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "Submitted cloud credit & accelerator applications",
+      "commit_ref": "",
+      "notes": "Re-verify current equity terms and credit allocations prior to submitting.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "TM-05",
+      "phase": "Phase 5: Company Setup",
+      "title": "Incorporate Pvt Ltd, DPIIT Startup India, Founders' Agreement & GTM advisor",
+      "status": "pending",
+      "priority": "P1",
+      "target_weeks": "Weeks 8-12",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "Legal entity, vesting agreement & advisor onboarding",
+      "commit_ref": "",
+      "notes": "Evaluate incubators (IIT/IIM, NASSCOM 10,000 Startups) and MeitY grants.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "TM-06",
+      "phase": "Phase 3: Design Partner Pilots",
+      "title": "Complete Pilot 1 & publish verified before/after production case study",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Months 3-6",
+      "depends_on": [
+        "TM-03"
+      ],
+      "blocker": "",
+      "deliverable": "Published production case study",
+      "commit_ref": "",
+      "notes": "Measure 5xx reduction, P95 latency delta, compute cost delta, and oversells prevented.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    }
+  ]
+}
