@@ -1,0 +1,117 @@
+{
+  "developer": "santosh",
+  "display_name": "Santosh",
+  "role": "Target Store, Inventory Integrations, Load Sim & Dashboard",
+  "branch": "dev-santosh",
+  "id_prefix": "SN",
+  "last_updated": "2026-12-24T07:00:00Z",
+  "tasks": [
+    {
+      "id": "SN-01",
+      "phase": "Phase 0: Baseline",
+      "title": "Build FastAPI target store service with concurrency bounds & idempotent stock lock API",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Completed",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "target-store-service/",
+      "commit_ref": "",
+      "notes": "Includes /api/checkout, /api/products, idempotent /api/inventory/lock, and ASGI middleware.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SN-02",
+      "phase": "Phase 0: Baseline",
+      "title": "Build flash-sale load simulator & interactive React/Vite demo dashboard",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Completed",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "load-simulator/ & demo-dashboard/",
+      "commit_ref": "",
+      "notes": "Currently displays simulated client-side loss/503 metrics for hackathon demo.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SN-03",
+      "phase": "Phase 2: Production Tech",
+      "title": "Separate Simulation Mode from Live/Shadow Telemetry Mode in demo-dashboard/",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 1-2",
+      "depends_on": [
+        "MY-03"
+      ],
+      "blocker": "",
+      "deliverable": "demo-dashboard/ mode switch & live telemetry badges",
+      "commit_ref": "",
+      "notes": "Ensure simulated ROI/503 counts are never mixed with measured production telemetry.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SN-04",
+      "phase": "Phase 1: Validation",
+      "title": "Build real traffic trace replay runner in load-simulator/ to measure cold-start lead time",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 2-4",
+      "depends_on": [
+        "TM-02"
+      ],
+      "blocker": "",
+      "deliverable": "load-simulator/trace_replay.py",
+      "commit_ref": "",
+      "notes": "Added validation gap: empirically measure browsing-to-checkout lag on 3-5 customer traces.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SN-05",
+      "phase": "Phase 2: Production Tech",
+      "title": "Build Shadow Mode Report UI & exportable PDF/JSON executive summary",
+      "status": "pending",
+      "priority": "P0",
+      "target_weeks": "Weeks 3-6",
+      "depends_on": [
+        "MY-06",
+        "SN-03"
+      ],
+      "blocker": "",
+      "deliverable": "demo-dashboard/ Shadow Mode report view & export",
+      "commit_ref": "",
+      "notes": "Primary pilot deliverable showing counterfactual 503s prevented and compute cost delta.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SN-06",
+      "phase": "Phase 2: Production Tech",
+      "title": "Design OMS connector interface & integrate first partner sandbox (Unicommerce/EasyEcom/Vinculum)",
+      "status": "pending",
+      "priority": "P1",
+      "target_weeks": "Weeks 4-8",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "target-store-service/connectors/oms/",
+      "commit_ref": "",
+      "notes": "Partner with established multi-channel OMS platforms before rebuilding marketplace APIs.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SN-07",
+      "phase": "Phase 3: Scale & Pilots",
+      "title": "Add direct marketplace API adapters (Amazon SP-API, Flipkart Seller APIs, ONDC)",
+      "status": "pending",
+      "priority": "P2",
+      "target_weeks": "Months 3-6",
+      "depends_on": [
+        "SN-06"
+      ],
+      "blocker": "",
+      "deliverable": "Direct marketplace webhook/lock adapters",
+      "commit_ref": "",
+      "notes": "Enforce UUIDv4 idempotency keys across all channel lock and release operations.",
+      "updated_at": "2026-12-24T07:00:00Z"
+    }
+  ]
+}

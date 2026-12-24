@@ -1,0 +1,30 @@
+name: Validate Progress Tracker
+
+on:
+  push:
+    paths:
+      - "tracking/**"
+      - "PROGRESS.md"
+      - ".agents/skills/dev-progress-tracker/**"
+      - ".github/workflows/validate-progress.yml"
+  pull_request:
+    paths:
+      - "tracking/**"
+      - "PROGRESS.md"
+      - ".agents/skills/dev-progress-tracker/**"
+      - ".github/workflows/validate-progress.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate tracking JSONs and PROGRESS.md sync
+        run: python3 .agents/skills/dev-progress-tracker/scripts/tracker.py validate

@@ -1,0 +1,17 @@
+# PulseGuard — Agent Instructions
+
+Read [GEMINI.md](./GEMINI.md) for full architecture contracts, team ownership, and **non-negotiable deterministic guardrails** (`1 <= min_instances <= 15`, `max_instances <= 30`, `confidence_score >= 0.85`, `2000ms` circuit breaker, UUIDv4 idempotent inventory locks).
+
+## Planning & Live Progress Tracking (Zero Setup)
+- **Roadmap:** [ROADMAP.md](./ROADMAP.md)
+- **Live Team Board (auto-generated):** [PROGRESS.md](./PROGRESS.md)
+- **Skill Runbook:** [.agents/skills/dev-progress-tracker/SKILL.md](./.agents/skills/dev-progress-tracker/SKILL.md)
+- **CLI Tool (Python 3 stdlib):** `python .agents/skills/dev-progress-tracker/scripts/tracker.py`
+
+### Rules Every Coding Agent Must Follow
+1. **Auto-detect developer:** Run `tracker.py whoami` (uses current branch `dev-spandan` / `dev-mayur` / `dev-santosh` or `git config`).
+2. **Track continuously:** Mark your task `in_progress` when starting work, and `done` (with `--note` and `--commit auto`) or `blocked` (with `--blocker`) when stopping.
+3. **Never edit another dev's file:** Only update your own `tracking/<dev>.json` (or `tracking/team.json` for shared `TM-*` tasks) so parallel branches merge without conflicts.
+4. **Never hand-edit `PROGRESS.md`:** Always regenerate it via `tracker.py sync` (or automatically via `tracker.py update` / `add`).
+5. **Commit & push with your code:** Stage `tracking/<dev>.json` and `PROGRESS.md` alongside your changes and run `tracker.py validate` before pushing.
+6. **If `PROGRESS.md` conflicts on merge/rebase:** Run `tracker.py sync` to resolve cleanly.
