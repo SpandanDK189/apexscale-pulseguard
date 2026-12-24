@@ -3,14 +3,14 @@
 
 # PulseGuard — Live Team Progress Board
 
-> **Last Synced (UTC):** `2026-12-24T07:00:00Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
+> **Last Synced (UTC):** `2026-12-24T08:18:00Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
 > **Conflict-Free Rule:** Each developer's agent edits **only** their own file (`tracking/spandan.json`, `tracking/mayur.json`, or `tracking/santosh.json`) and regenerates this board with `tracker.py sync`.
 
 ---
 
 ## Overall Progress
 
-**`█████░░░░░░░░░░░░░░░` 26%** (8 / 31 tasks done) — 🔄 0 In Progress | ⏳ 23 Pending | 🚫 0 Blocked
+**`██████░░░░░░░░░░░░░░` 28%** (9 / 32 tasks done) — 🔄 0 In Progress | ⏳ 23 Pending | 🚫 0 Blocked
 
 ---
 
@@ -20,7 +20,7 @@
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
 | **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 3 | 0 | 0 | 7 | `███░░░░░░░` 30% | `2026-12-24T07:00:00Z` |
 | **Mayur** | Agentic Core, AI/ML Forecaster & Skills | `dev-mayur` | 2 | 0 | 0 | 6 | `██░░░░░░░░` 25% | `2026-12-24T07:00:00Z` |
-| **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 2 | 0 | 0 | 5 | `███░░░░░░░` 29% | `2026-12-24T07:00:00Z` |
+| **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 3 | 0 | 0 | 5 | `████░░░░░░` 38% | `2026-12-24T08:18:00Z` |
 | **Team (Shared)** | Shared Validation, Pilots, GTM & Company Setup | `main` | 1 | 0 | 0 | 5 | `██░░░░░░░░` 17% | `2026-12-24T07:00:00Z` |
 
 ---
@@ -80,6 +80,7 @@ _No tasks are currently `in_progress` or `blocked`. Run `tracker.py next` to pic
 | `SN-05` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 3-6 | Build Shadow Mode Report UI & exportable PDF/JSON executive summary | demo-dashboard/ Shadow Mode report view & export | `MY-06`, `SN-03` | — | Primary pilot deliverable showing counterfactual 503s prevented and compute cost delta. |
 | `SN-06` | ⏳ Pending | `P1` | Phase 2: Production Tech | Weeks 4-8 | Design OMS connector interface & integrate first partner sandbox (Unicommerce/EasyEcom/Vinculum) | target-store-service/connectors/oms/ | — | — | Partner with established multi-channel OMS platforms before rebuilding marketplace APIs. |
 | `SN-07` | ⏳ Pending | `P2` | Phase 3: Scale & Pilots | Months 3-6 | Add direct marketplace API adapters (Amazon SP-API, Flipkart Seller APIs, ONDC) | Direct marketplace webhook/lock adapters | `SN-06` | — | Enforce UUIDv4 idempotency keys across all channel lock and release operations. |
+| `SN-08` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Convert target-store-service from Python FastAPI to Go net/http | target-store-service/ (Go) | — | — | Converted target-store-service to zero-dep Go 1.22 net/http; verified with go vet, go test (all 6 tests pass), and go build. Zero .py files remain. |
 
 ---
 

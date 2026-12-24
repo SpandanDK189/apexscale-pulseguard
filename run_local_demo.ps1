@@ -1,7 +1,7 @@
 # PulseGuard Local End-to-End Test Runner
 # Runs the full local loop:
 # 1. Telemetry Interceptor (Go, Port 8080)
-# 2. Target Store Service (FastAPI, Port 8000)
+# 2. Target Store Service (Go, Port 8000)
 # 3. PulseGuard Autonomous Agent Daemon (Python, Live Mode)
 # 4. Flash-Sale Load Simulator (Python, 5 RPS -> 150 RPS Surge)
 
@@ -24,10 +24,13 @@ $telemetryProcess = Start-Process -FilePath "go" -ArgumentList "run", "main.go" 
 
 Start-Sleep -Seconds 2
 
-# 2. Start Target Store Service (FastAPI) on Port 8000
-Write-Host "[2/4] Starting Target Store Service on http://127.0.0.1:8000..." -ForegroundColor Yellow
+# 2. Start Target Store Service (Go) on Port 8000
+Write-Host "[2/4] Starting Target Store Service (Go) on http://127.0.0.1:8000..." -ForegroundColor Yellow
 $pythonExe = Join-Path $Root ".venv\Scripts\python.exe"
-$storeProcess = Start-Process -FilePath $pythonExe -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000" -WorkingDirectory (Join-Path $Root "target-store-service") -PassThru -WindowStyle Hidden
+$prevPort = $env:PORT
+$env:PORT = "8000"
+$storeProcess = Start-Process -FilePath "go" -ArgumentList "run", "." -WorkingDirectory (Join-Path $Root "target-store-service") -PassThru -WindowStyle Hidden
+if ($null -eq $prevPort) { Remove-Item Env:PORT -ErrorAction SilentlyContinue } else { $env:PORT = $prevPort }
 
 Start-Sleep -Seconds 2
 

@@ -50,6 +50,7 @@ Use the zero-dependency CLI script [tracker.py](./scripts/tracker.py) (Python 3 
 7. **Always commit and push tracking updates with your work:**
    - Stage your owned `tracking/<dev>.json` and the regenerated `PROGRESS.md` in the same commit as your feature/fix (plus `tracking/team.json` if you updated a shared `TM-*` item).
    - **Strict ownership rule:** Never modify another developer's `tracking/<other>.json` file unless explicitly instructed (`--force`).
+   - **Commit message format:** Before every commit/push, generate and validate `<Developer>|<TaskID>| <Title>` using [git-commit-push-format](../git-commit-push-format/SKILL.md).
 
 ## Resolving `PROGRESS.md` Merge Conflicts
 If `PROGRESS.md` shows a conflict during `git pull`, `git merge`, or `git rebase`, accept either side and regenerate it deterministically:

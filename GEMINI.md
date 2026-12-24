@@ -119,5 +119,5 @@ All agents working in this repository **must** keep roadmap progress continuousl
   2. Run `tracker.py next` to pick active or unblocked tasks.
   3. Mark tasks `in_progress` when starting work, and `done` (with `--note` verification evidence) or `blocked` (with `--blocker`) when finishing or pausing.
   4. **Strict Ownership:** Only edit your own `tracking/<dev>.json` (or `tracking/team.json` for shared `TM-*` tasks). Never edit another developer's JSON file.
-  5. **Commit & Push Together:** Run `tracker.py validate` and always stage `tracking/<dev>.json` + `PROGRESS.md` in the same commit pushed to your remote branch.
+  5. **Commit & Push Together:** Run `tracker.py validate`, stage `tracking/<dev>.json` + `PROGRESS.md` in the same commit, and format every commit message as `<Developer>|<TaskID>| <Title>` using `.agents/skills/git-commit-push-format/SKILL.md` before pushing to your remote branch.
   6. **Conflict Recovery:** If `PROGRESS.md` conflicts during a merge/rebase, run `tracker.py sync` and stage `PROGRESS.md`.

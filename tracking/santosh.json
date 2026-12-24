@@ -4,7 +4,7 @@
   "role": "Target Store, Inventory Integrations, Load Sim & Dashboard",
   "branch": "dev-santosh",
   "id_prefix": "SN",
-  "last_updated": "2026-12-24T07:00:00Z",
+  "last_updated": "2026-12-24T08:18:00Z",
   "tasks": [
     {
       "id": "SN-01",
@@ -112,6 +112,20 @@
       "commit_ref": "",
       "notes": "Enforce UUIDv4 idempotency keys across all channel lock and release operations.",
       "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SN-08",
+      "phase": "Phase 0: Baseline",
+      "title": "Convert target-store-service from Python FastAPI to Go net/http",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Completed",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "target-store-service/ (Go)",
+      "commit_ref": "",
+      "notes": "Converted target-store-service to zero-dep Go 1.22 net/http; verified with go vet, go test (all 6 tests pass), and go build. Zero .py files remain.",
+      "updated_at": "2026-12-24T08:18:00Z"
     }
   ]
 }
