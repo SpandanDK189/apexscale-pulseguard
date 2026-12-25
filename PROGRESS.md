@@ -3,14 +3,14 @@
 
 # PulseGuard — Live Team Progress Board
 
-> **Last Synced (UTC):** `2026-12-24T08:18:00Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
+> **Last Synced (UTC):** `2026-12-25T10:35:27Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
 > **Conflict-Free Rule:** Each developer's agent edits **only** their own file (`tracking/spandan.json`, `tracking/mayur.json`, or `tracking/santosh.json`) and regenerates this board with `tracker.py sync`.
 
 ---
 
 ## Overall Progress
 
-**`██████░░░░░░░░░░░░░░` 28%** (9 / 32 tasks done) — 🔄 0 In Progress | ⏳ 23 Pending | 🚫 0 Blocked
+**`██████░░░░░░░░░░░░░░` 31%** (10 / 32 tasks done) — 🔄 0 In Progress | ⏳ 22 Pending | 🚫 0 Blocked
 
 ---
 
@@ -20,7 +20,7 @@
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
 | **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 3 | 0 | 0 | 7 | `███░░░░░░░` 30% | `2026-12-24T07:00:00Z` |
 | **Mayur** | Agentic Core, AI/ML Forecaster & Skills | `dev-mayur` | 2 | 0 | 0 | 6 | `██░░░░░░░░` 25% | `2026-12-24T07:00:00Z` |
-| **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 3 | 0 | 0 | 5 | `████░░░░░░` 38% | `2026-12-24T08:18:00Z` |
+| **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 4 | 0 | 0 | 4 | `█████░░░░░` 50% | `2026-12-25T10:35:27Z` |
 | **Team (Shared)** | Shared Validation, Pilots, GTM & Company Setup | `main` | 1 | 0 | 0 | 5 | `██░░░░░░░░` 17% | `2026-12-24T07:00:00Z` |
 
 ---
@@ -75,7 +75,7 @@ _No tasks are currently `in_progress` or `blocked`. Run `tracker.py next` to pic
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `SN-01` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Build FastAPI target store service with concurrency bounds & idempotent stock lock API | target-store-service/ | — | — | Includes /api/checkout, /api/products, idempotent /api/inventory/lock, and ASGI middleware. |
 | `SN-02` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Build flash-sale load simulator & interactive React/Vite demo dashboard | load-simulator/ & demo-dashboard/ | — | — | Currently displays simulated client-side loss/503 metrics for hackathon demo. |
-| `SN-03` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 1-2 | Separate Simulation Mode from Live/Shadow Telemetry Mode in demo-dashboard/ | demo-dashboard/ mode switch & live telemetry badges | `MY-03` | — | Ensure simulated ROI/503 counts are never mixed with measured production telemetry. |
+| `SN-03` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 1-2 | Separate Simulation Mode from Live/Shadow Telemetry Mode in demo-dashboard/ | demo-dashboard/ mode switch & live telemetry badges | `MY-03` | — | Separated Simulation Mode from Live Telemetry and Shadow Mode in demo-dashboard with explicit provenance badges, live /telemetry/window and /api/inventory/status polling, MY-03 v2 forward-compatible adapter, node --test suite (7/7 pass), and passing vite build. |
 | `SN-04` | ⏳ Pending | `P0` | Phase 1: Validation | Weeks 2-4 | Build real traffic trace replay runner in load-simulator/ to measure cold-start lead time | load-simulator/trace_replay.py | `TM-02` | — | Added validation gap: empirically measure browsing-to-checkout lag on 3-5 customer traces. |
 | `SN-05` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 3-6 | Build Shadow Mode Report UI & exportable PDF/JSON executive summary | demo-dashboard/ Shadow Mode report view & export | `MY-06`, `SN-03` | — | Primary pilot deliverable showing counterfactual 503s prevented and compute cost delta. |
 | `SN-06` | ⏳ Pending | `P1` | Phase 2: Production Tech | Weeks 4-8 | Design OMS connector interface & integrate first partner sandbox (Unicommerce/EasyEcom/Vinculum) | target-store-service/connectors/oms/ | — | — | Partner with established multi-channel OMS platforms before rebuilding marketplace APIs. |

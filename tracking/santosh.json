@@ -4,7 +4,7 @@
   "role": "Target Store, Inventory Integrations, Load Sim & Dashboard",
   "branch": "dev-santosh",
   "id_prefix": "SN",
-  "last_updated": "2026-12-24T08:18:00Z",
+  "last_updated": "2026-12-25T10:35:27Z",
   "tasks": [
     {
       "id": "SN-01",
@@ -38,7 +38,7 @@
       "id": "SN-03",
       "phase": "Phase 2: Production Tech",
       "title": "Separate Simulation Mode from Live/Shadow Telemetry Mode in demo-dashboard/",
-      "status": "pending",
+      "status": "done",
       "priority": "P0",
       "target_weeks": "Weeks 1-2",
       "depends_on": [
@@ -47,8 +47,8 @@
       "blocker": "",
       "deliverable": "demo-dashboard/ mode switch & live telemetry badges",
       "commit_ref": "",
-      "notes": "Ensure simulated ROI/503 counts are never mixed with measured production telemetry.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Separated Simulation Mode from Live Telemetry and Shadow Mode in demo-dashboard with explicit provenance badges, live /telemetry/window and /api/inventory/status polling, MY-03 v2 forward-compatible adapter, node --test suite (7/7 pass), and passing vite build.",
+      "updated_at": "2026-12-25T10:35:27Z"
     },
     {
       "id": "SN-04",
