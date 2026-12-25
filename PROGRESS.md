@@ -3,14 +3,14 @@
 
 # PulseGuard — Live Team Progress Board
 
-> **Last Synced (UTC):** `2026-12-25T10:35:27Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
+> **Last Synced (UTC):** `2026-12-25T10:48:54Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
 > **Conflict-Free Rule:** Each developer's agent edits **only** their own file (`tracking/spandan.json`, `tracking/mayur.json`, or `tracking/santosh.json`) and regenerates this board with `tracker.py sync`.
 
 ---
 
 ## Overall Progress
 
-**`██████░░░░░░░░░░░░░░` 31%** (10 / 32 tasks done) — 🔄 0 In Progress | ⏳ 22 Pending | 🚫 0 Blocked
+**`███████░░░░░░░░░░░░░` 34%** (11 / 32 tasks done) — 🔄 0 In Progress | ⏳ 21 Pending | 🚫 0 Blocked
 
 ---
 
@@ -20,7 +20,7 @@
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
 | **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 3 | 0 | 0 | 7 | `███░░░░░░░` 30% | `2026-12-24T07:00:00Z` |
 | **Mayur** | Agentic Core, AI/ML Forecaster & Skills | `dev-mayur` | 2 | 0 | 0 | 6 | `██░░░░░░░░` 25% | `2026-12-24T07:00:00Z` |
-| **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 4 | 0 | 0 | 4 | `█████░░░░░` 50% | `2026-12-25T10:35:27Z` |
+| **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 5 | 0 | 0 | 3 | `██████░░░░` 62% | `2026-12-25T10:48:54Z` |
 | **Team (Shared)** | Shared Validation, Pilots, GTM & Company Setup | `main` | 1 | 0 | 0 | 5 | `██░░░░░░░░` 17% | `2026-12-24T07:00:00Z` |
 
 ---
@@ -76,7 +76,7 @@ _No tasks are currently `in_progress` or `blocked`. Run `tracker.py next` to pic
 | `SN-01` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Build FastAPI target store service with concurrency bounds & idempotent stock lock API | target-store-service/ | — | — | Includes /api/checkout, /api/products, idempotent /api/inventory/lock, and ASGI middleware. |
 | `SN-02` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Build flash-sale load simulator & interactive React/Vite demo dashboard | load-simulator/ & demo-dashboard/ | — | — | Currently displays simulated client-side loss/503 metrics for hackathon demo. |
 | `SN-03` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 1-2 | Separate Simulation Mode from Live/Shadow Telemetry Mode in demo-dashboard/ | demo-dashboard/ mode switch & live telemetry badges | `MY-03` | — | Separated Simulation Mode from Live Telemetry and Shadow Mode in demo-dashboard with explicit provenance badges, live /telemetry/window and /api/inventory/status polling, MY-03 v2 forward-compatible adapter, node --test suite (7/7 pass), and passing vite build. |
-| `SN-04` | ⏳ Pending | `P0` | Phase 1: Validation | Weeks 2-4 | Build real traffic trace replay runner in load-simulator/ to measure cold-start lead time | load-simulator/trace_replay.py | `TM-02` | — | Added validation gap: empirically measure browsing-to-checkout lag on 3-5 customer traces. |
+| `SN-04` | ✅ Done | `P0` | Phase 1: Validation | Weeks 2-4 | Build real traffic trace replay runner in load-simulator/ to measure cold-start lead time | load-simulator/trace_replay.py | `TM-02` | — | Implemented load-simulator/trace_replay.py (CSV/JSONL loader, rolling-mean onset + peak/xcorr lead-time analyzer, Phase 1 Go/Pivot verdict, live httpx replay runner), 2 synthetic sample traces, 6/6 passing unit tests, and README docs. |
 | `SN-05` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 3-6 | Build Shadow Mode Report UI & exportable PDF/JSON executive summary | demo-dashboard/ Shadow Mode report view & export | `MY-06`, `SN-03` | — | Primary pilot deliverable showing counterfactual 503s prevented and compute cost delta. |
 | `SN-06` | ⏳ Pending | `P1` | Phase 2: Production Tech | Weeks 4-8 | Design OMS connector interface & integrate first partner sandbox (Unicommerce/EasyEcom/Vinculum) | target-store-service/connectors/oms/ | — | — | Partner with established multi-channel OMS platforms before rebuilding marketplace APIs. |
 | `SN-07` | ⏳ Pending | `P2` | Phase 3: Scale & Pilots | Months 3-6 | Add direct marketplace API adapters (Amazon SP-API, Flipkart Seller APIs, ONDC) | Direct marketplace webhook/lock adapters | `SN-06` | — | Enforce UUIDv4 idempotency keys across all channel lock and release operations. |
