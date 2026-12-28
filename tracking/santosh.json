@@ -4,7 +4,7 @@
   "role": "Target Store, Inventory Integrations, Load Sim & Dashboard",
   "branch": "dev-santosh",
   "id_prefix": "SN",
-  "last_updated": "2026-12-28T06:36:53Z",
+  "last_updated": "2026-12-28T06:42:36Z",
   "tasks": [
     {
       "id": "SN-01",
@@ -87,15 +87,15 @@
       "id": "SN-06",
       "phase": "Phase 2: Production Tech",
       "title": "Design OMS connector interface & integrate first partner sandbox (Unicommerce/EasyEcom/Vinculum)",
-      "status": "pending",
+      "status": "done",
       "priority": "P1",
       "target_weeks": "Weeks 4-8",
       "depends_on": [],
       "blocker": "",
       "deliverable": "target-store-service/connectors/oms/",
       "commit_ref": "",
-      "notes": "Partner with established multi-channel OMS platforms before rebuilding marketplace APIs.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Implemented pluggable Go OMS connector interface, registry, mock adapter, and Unicommerce Uniware sandbox adapter under target-store-service/connectors/oms/ with <=2000ms timeout clamp, idempotency cache, 5xx retry, GET /api/oms/status wiring, go vet, go test (9/9 non-loopback tests pass), and go build.",
+      "updated_at": "2026-12-28T06:42:36Z"
     },
     {
       "id": "SN-07",

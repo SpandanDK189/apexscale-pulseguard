@@ -145,6 +145,18 @@ type InventoryLockResponse struct {
 	IdempotencyKey   string   `json:"idempotency_key"`
 	TotalLockedStock int      `json:"total_locked_stock"`
 	Message          string   `json:"message,omitempty"`
+	OMSProvider      string   `json:"oms_provider,omitempty"`
+	OMSSyncStatus    string   `json:"oms_sync_status,omitempty"`
+}
+
+// OMSStatusResponse is returned by GET /api/oms/status.
+type OMSStatusResponse struct {
+	Provider           string   `json:"provider"`
+	Mode               string   `json:"mode"`
+	Healthy            bool     `json:"healthy"`
+	Error              string   `json:"error,omitempty"`
+	SupportedProviders []string `json:"supported_providers"`
+	Timestamp          string   `json:"timestamp"`
 }
 
 // InventoryUnlockRequest releases locked stock back to the available pool.

@@ -20,6 +20,13 @@ Lightweight flash-sale e-commerce checkout & catalog microservice written in **G
 | `HOSTNAME` | `inst-<hex>` | Instance identifier reported in responses/headers |
 | `TELEMETRY_INGEST_URL` | — | Full URL to `POST /telemetry/record` (takes priority) |
 | `TELEMETRY_INTERCEPTOR_URL` | — | Base URL of `telemetry-interceptor` (`/telemetry/record` appended) |
+| `OMS_PROVIDER` | `mock` | Pluggable OMS connector (`mock` or `unicommerce`) |
+| `UNICOMMERCE_BASE_URL` | — | Unicommerce Uniware sandbox/prod base URL |
+| `UNICOMMERCE_API_TOKEN` | — | Unicommerce Bearer API token |
+| `UNICOMMERCE_FACILITY_CODE` | `DEFAULT` | Unicommerce facility header |
+| `UNICOMMERCE_MODE` | `sandbox` | `sandbox` or `production` |
+| `OMS_TIMEOUT_MS` | `1500` | OMS HTTP timeout in ms (clamped `<= 2000ms`) |
+| `OMS_STRICT_INIT` | `false` | Fail startup if configured OMS init fails (otherwise falls back to `mock`) |
 
 If neither telemetry variable is set, defaults to `http://127.0.0.1:8080/telemetry/record`.
 
@@ -30,6 +37,7 @@ If neither telemetry variable is set, defaults to `http://127.0.0.1:8080/telemet
 * `POST /api/inventory/lock` (alias: `POST /mock-marketplace/lock-stock`) — Idempotent safety stock lock
 * `POST /api/inventory/unlock` (alias: `POST /mock-marketplace/unlock-stock`) — Release locked stock (empty body unlocks all)
 * `GET /api/inventory/status` — Live inventory breakdown, locked channels & 503 error stats
+* `GET /api/oms/status` — Active OMS connector provider, mode, health & registered providers (`connectors/oms/`)
 * `POST /api/reset` — Reset counters, locks & stock
 * `POST /api/config` — Dynamically update `delay_ms` (0–5000) and `max_concurrency` (1–100)
 * `POST /api/scale` — Adjust allocated instances (clamped `1..15`) and concurrency
