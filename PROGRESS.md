@@ -3,14 +3,14 @@
 
 # PulseGuard — Live Team Progress Board
 
-> **Last Synced (UTC):** `2026-12-28T06:51:02Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
+> **Last Synced (UTC):** `2026-12-28T07:18:42Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
 > **Conflict-Free Rule:** Each developer's agent edits **only** their own file (`tracking/spandan.json`, `tracking/mayur.json`, or `tracking/santosh.json`) and regenerates this board with `tracker.py sync`.
 
 ---
 
 ## Overall Progress
 
-**`██████████░░░░░░░░░░` 50%** (16 / 32 tasks done) — 🔄 0 In Progress | ⏳ 16 Pending | 🚫 0 Blocked
+**`██████████░░░░░░░░░░` 52%** (17 / 33 tasks done) — 🔄 0 In Progress | ⏳ 16 Pending | 🚫 0 Blocked
 
 ---
 
@@ -18,7 +18,7 @@
 
 | Developer | Role | Branch | Done | In Progress | Blocked | Pending | Progress | Last Updated (UTC) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 5 | 0 | 0 | 5 | `█████░░░░░` 50% | `2026-12-28T06:34:24Z` |
+| **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 6 | 0 | 0 | 5 | `█████░░░░░` 55% | `2026-12-28T07:18:42Z` |
 | **Mayur** | Agentic Core, AI/ML Forecaster & Skills | `dev-mayur` | 2 | 0 | 0 | 6 | `██░░░░░░░░` 25% | `2026-12-24T07:00:00Z` |
 | **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 8 | 0 | 0 | 0 | `██████████` 100% | `2026-12-28T06:51:02Z` |
 | **Team (Shared)** | Shared Validation, Pilots, GTM & Company Setup | `main` | 1 | 0 | 0 | 5 | `██░░░░░░░░` 17% | `2026-12-24T07:00:00Z` |
@@ -47,6 +47,7 @@ _No tasks are currently `in_progress` or `blocked`. Run `tracker.py next` to pic
 | `SP-08` | ⏳ Pending | `P1` | Phase 2: Production Tech | Weeks 3-6 | Add production security basics: Secret Manager, audit logs, least-privilege IAM & kill switch | Security hardening & immutable scaling audit log | `SP-06` | — | Include instant manual kill switch and SOC 2 readiness foundations. |
 | `SP-09` | ⏳ Pending | `P1` | Phase 2: Production Tech | Weeks 5-8 | Set up full CI/CD test suite in GitHub Actions (Go, Python, React, container scan) | .github/workflows/ci.yml | — | — | Added engineering gap: automate go test, pytest, vite build, and image vulnerability checks. |
 | `SP-10` | ⏳ Pending | `P2` | Phase 3: Scale & Pilots | Months 3-6 | Add GKE actuation adapter (HPA / KEDA scaling) for enterprise Kubernetes pilots | agent-core/scaler/ GKE adapter | `SP-06`, `SP-07` | — | GCP-first expansion before AWS (ECS/EKS/Lambda) and Azure (Container Apps/AKS). |
+| `SP-11` | ✅ Done | `P0` | Phase 0: Baseline & Hygiene | Weeks 1-2 | Migrate remaining Python runtime services (agent-core, load-simulator, demo-dashboard server) to Go | Go agent-core, Go load-simulator (simulate + trace-replay), Go demo-dashboard SPA server | — | — | Migrated agent-core/, load-simulator/ (simulate + trace-replay), and demo-dashboard/ SPA server to zero-dependency Go 1.22. Deleted replaced Python runtime files (only .agents/skills/*.py scripts remain). Updated Dockerfiles, docker-compose.yml (removed static gcp-key.json mounts, mapped 3000:8080), and run_local_demo.ps1. Verified go vet, go test -v, and smoke tests pass across all 5 Go modules. |
 
 ---
 

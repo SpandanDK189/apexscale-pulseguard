@@ -4,7 +4,7 @@
   "role": "Backend, Telemetry, Cloud Runtime & Security",
   "branch": "dev-spandan",
   "id_prefix": "SP",
-  "last_updated": "2026-12-28T06:34:24Z",
+  "last_updated": "2026-12-28T07:18:42Z",
   "tasks": [
     {
       "id": "SP-01",
@@ -154,6 +154,20 @@
       "commit_ref": "",
       "notes": "GCP-first expansion before AWS (ECS/EKS/Lambda) and Azure (Container Apps/AKS).",
       "updated_at": "2026-12-24T07:00:00Z"
+    },
+    {
+      "id": "SP-11",
+      "phase": "Phase 0: Baseline & Hygiene",
+      "title": "Migrate remaining Python runtime services (agent-core, load-simulator, demo-dashboard server) to Go",
+      "status": "done",
+      "priority": "P0",
+      "target_weeks": "Weeks 1-2",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "Go agent-core, Go load-simulator (simulate + trace-replay), Go demo-dashboard SPA server",
+      "commit_ref": "",
+      "notes": "Migrated agent-core/, load-simulator/ (simulate + trace-replay), and demo-dashboard/ SPA server to zero-dependency Go 1.22. Deleted replaced Python runtime files (only .agents/skills/*.py scripts remain). Updated Dockerfiles, docker-compose.yml (removed static gcp-key.json mounts, mapped 3000:8080), and run_local_demo.ps1. Verified go vet, go test -v, and smoke tests pass across all 5 Go modules.",
+      "updated_at": "2026-12-28T07:18:42Z"
     }
   ]
 }

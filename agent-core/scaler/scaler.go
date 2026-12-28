@@ -100,8 +100,8 @@ func ClampMinInstances(target int) int {
 	return target
 }
 
-// generateUUIDv4 returns an RFC 4122 version 4 UUID using crypto/rand.
-func generateUUIDv4() string {
+// GenerateUUIDv4 returns an RFC 4122 version 4 UUID using crypto/rand.
+func GenerateUUIDv4() string {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return fmt.Sprintf("00000000-0000-4000-8000-%012x", time.Now().UnixNano()&0xffffffffffff)
@@ -110,6 +110,10 @@ func generateUUIDv4() string {
 	b[8] = (b[8] & 0x3f) | 0x80 // Variant RFC 4122
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
 		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func generateUUIDv4() string {
+	return GenerateUUIDv4()
 }
 
 func (s *CloudRunScaler) getOrInitTokenProvider(ctx context.Context) TokenProvider {

@@ -1,13 +1,16 @@
-FROM python:3.12-slim
+# Multi-stage build for PulseGuard Autonomous Agent (Go)
+FROM golang:1.24-alpine AS builder
 
 WORKDIR /app
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
+COPY go.mod ./
 COPY . .
 
-CMD ["python", "agent_loop.py", "--mode", "live"]
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /agent ./cmd/agent
+
+FROM alpine:latest
+RUN apk --no-cache add ca-certificates
+
+WORKDIR /app
+COPY --from=builder /agent /app/agent
+
+ENTRYPOINT ["/app/agent", "-mode", "live"]
