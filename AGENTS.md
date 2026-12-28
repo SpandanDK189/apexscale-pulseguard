@@ -13,5 +13,5 @@ Read [GEMINI.md](./GEMINI.md) for full architecture contracts, team ownership, a
 2. **Track continuously:** Mark your task `in_progress` when starting work, and `done` (with `--note` and `--commit auto`) or `blocked` (with `--blocker`) when stopping.
 3. **Never edit another dev's file:** Only update your own `tracking/<dev>.json` (or `tracking/team.json` for shared `TM-*` tasks) so parallel branches merge without conflicts.
 4. **Never hand-edit `PROGRESS.md`:** Always regenerate it via `tracker.py sync` (or automatically via `tracker.py update` / `add`).
-5. **Commit & push with your code:** Stage `tracking/<dev>.json` and `PROGRESS.md` alongside your changes and run `tracker.py validate` before pushing.
+5. **Commit & push with your code:** Stage `tracking/<dev>.json` and `PROGRESS.md` alongside your changes, run `tracker.py validate`, and format every commit message as `<Developer>|<TaskID>| <Title>` (e.g. `Santosh|SN-08| Separate Simulation Mode from Live/Shadow Telemetry Mode in demo-dashboard`) via [.agents/skills/git-commit-push-format/SKILL.md](./.agents/skills/git-commit-push-format/SKILL.md).
 6. **If `PROGRESS.md` conflicts on merge/rebase:** Run `tracker.py sync` to resolve cleanly.
