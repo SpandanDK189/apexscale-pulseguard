@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pulseguard.apexscale.dev/contracts/shadow-decision.v2.schema.json",
+  "title": "PulseGuard Shadow Mode Decision v2",
+  "description": "Passive counterfactual evaluation emitted on GET /shadow/latest and consumed by demo-dashboard/src/contracts/telemetrySchemas.js.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "v2"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "decision": {
+      "$ref": "./vertex-ai-decision.v2.schema.json"
+    },
+    "counterfactual": {
+      "type": "object",
+      "properties": {
+        "native_instances": { "type": "integer", "minimum": 1, "maximum": 30 },
+        "predicted_min_instances": { "type": "integer", "minimum": 1, "maximum": 15 },
+        "prevented_503s": { "type": "number", "minimum": 0 },
+        "estimated_latency_delta_ms": { "type": "number" },
+        "compute_cost_delta_usd": { "type": "number" }
+      },
+      "required": [
+        "native_instances",
+        "predicted_min_instances",
+        "prevented_503s",
+        "estimated_latency_delta_ms",
+        "compute_cost_delta_usd"
+      ],
+      "additionalProperties": false
+    },
+    "current_instances": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30
+    },
+    "scaling_action": {
+      "type": "string",
+      "enum": ["SCALE_UP", "SCALE_DOWN", "HOLD"]
+    },
+    "idempotency_key": {
+      "type": "string"
+    },
+    "decision_latency_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "watchdog_status": {
+      "type": "string"
+    },
+    "guardrails_passed": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "timestamp",
+    "decision",
+    "counterfactual",
+    "decision_latency_ms",
+    "watchdog_status",
+    "guardrails_passed"
+  ],
+  "additionalProperties": false
+}

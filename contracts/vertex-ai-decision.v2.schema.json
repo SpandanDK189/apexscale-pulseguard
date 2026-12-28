@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pulseguard.apexscale.dev/contracts/vertex-ai-decision.v2.schema.json",
+  "title": "PulseGuard Vertex AI Decision v2",
+  "description": "Strict structured output schema enforced on Google Gemini via Vertex AI (GEMINI.md Section 4.2).",
+  "type": "object",
+  "properties": {
+    "surge_detected": {
+      "type": "boolean"
+    },
+    "confidence_score": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "predicted_peak_rps": {
+      "type": "number",
+      "minimum": 0.0
+    },
+    "recommended_min_instances": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 15
+    },
+    "lock_external_inventory": {
+      "type": "boolean"
+    },
+    "lock_channels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["amazon", "flipkart", "myntra", "ondc", "all"]
+      }
+    },
+    "reasoning": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "action_required": {
+      "type": "boolean"
+    },
+    "failsafe_active": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "surge_detected",
+    "confidence_score",
+    "predicted_peak_rps",
+    "recommended_min_instances",
+    "lock_external_inventory",
+    "reasoning",
+    "action_required"
+  ],
+  "additionalProperties": false
+}

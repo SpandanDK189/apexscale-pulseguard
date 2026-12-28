@@ -1,0 +1,85 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pulseguard.apexscale.dev/contracts/marketing-calendar-runbook.v2.schema.json",
+  "title": "PulseGuard Marketing Calendar & Post-Incident Runbook v2",
+  "description": "Schemas for campaign-triggered pre-warming events, recommendations, and automated post-incident SRE runbooks.",
+  "definitions": {
+    "CampaignEvent": {
+      "type": "object",
+      "properties": {
+        "event_id": { "type": "string" },
+        "name": { "type": "string" },
+        "channel": { "type": "string", "enum": ["amazon", "flipkart", "myntra", "ondc", "d2c", "all"] },
+        "start_time": { "type": "string", "format": "date-time" },
+        "end_time": { "type": "string", "format": "date-time" },
+        "expected_multiplier": { "type": "number", "exclusiveMinimum": 0 },
+        "lead_time_minutes": { "type": "integer", "minimum": 1, "maximum": 180 },
+        "notes": { "type": "string" }
+      },
+      "required": ["name", "start_time", "end_time", "expected_multiplier", "lead_time_minutes"],
+      "additionalProperties": false
+    },
+    "PreWarmRecommendation": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "type": "string", "const": "v2-prewarm" },
+        "evaluated_at": { "type": "string", "format": "date-time" },
+        "prewarm_active": { "type": "boolean" },
+        "active_events": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/CampaignEvent" }
+        },
+        "predicted_peak_rps": { "type": "number", "minimum": 0 },
+        "recommended_min_instances": { "type": "integer", "minimum": 1, "maximum": 15 },
+        "confidence_score": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "lock_channels": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["amazon", "flipkart", "myntra", "ondc", "all"] }
+        },
+        "reasoning": { "type": "string", "maxLength": 500 }
+      },
+      "required": [
+        "schema_version",
+        "evaluated_at",
+        "prewarm_active",
+        "predicted_peak_rps",
+        "recommended_min_instances",
+        "confidence_score",
+        "reasoning"
+      ],
+      "additionalProperties": false
+    },
+    "IncidentRunbook": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "type": "string", "const": "v2-runbook" },
+        "runbook_id": { "type": "string" },
+        "report_id": { "type": "string" },
+        "generated_at": { "type": "string", "format": "date-time" },
+        "generator_source": { "type": "string", "enum": ["vertex_ai_gemini", "deterministic_fallback"] },
+        "severity": { "type": "string", "enum": ["SEV-1", "SEV-2", "SEV-3", "INFO"] },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "root_cause_hypotheses": { "type": "array", "items": { "type": "string" } },
+        "prevented_impact": { "type": "string" },
+        "remediation_steps": { "type": "array", "items": { "type": "string" } },
+        "preventive_guardrails": { "type": "array", "items": { "type": "string" } },
+        "markdown": { "type": "string" }
+      },
+      "required": [
+        "schema_version",
+        "runbook_id",
+        "generated_at",
+        "generator_source",
+        "severity",
+        "title",
+        "summary",
+        "root_cause_hypotheses",
+        "remediation_steps",
+        "preventive_guardrails",
+        "markdown"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

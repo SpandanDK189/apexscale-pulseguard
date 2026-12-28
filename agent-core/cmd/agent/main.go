@@ -2,10 +2,10 @@
 //
 // Runs a continuous evaluation loop:
 //  1. Ingests real-time sliding-window telemetry (from telemetry-interceptor or synthetic curve).
-//  2. Applies proactive-scaler and telemetry-inventory-guard rules via engine.ReasoningEngine.
+//  2. Runs the <100ms statistical forecaster and optional Vertex AI Gemini structured-output reasoner.
 //  3. Enforces the non-negotiable 2000ms fail-safe watchdog circuit breaker via scaler.Watchdog.
-//  4. Dispatches guarded Cloud Run Admin API v2 PATCH (--live-scale) or local store scale mutations.
-//  5. Dispatches idempotent UUIDv4 marketplace safety-stock locks.
+//  4. Dispatches guarded Cloud Run / GKE scaling mutations (skipped completely in -mode shadow).
+//  5. Exposes Shadow Mode reports, marketing-calendar pre-warm, runbooks, kill switch, and audit logs.
 package main
 
 import (
@@ -23,14 +23,18 @@ import (
 	"github.com/SpandanDK189/pulseguard/agent-core/scaler"
 )
 
-// Agent coordinates telemetry evaluation, the 2000ms watchdog, and scaling mutations.
+// Agent coordinates telemetry evaluation, the 2000ms watchdog, Shadow Mode, and scaling mutations.
 type Agent struct {
 	telemetryURL     string
 	storeURL         string
 	cloudRunService  string
 	target           string
 	liveScale        bool
+	shadowMode       bool
+	pilotMeta        engine.PilotMetadata
 	engine           *engine.ReasoningEngine
+	shadow           *engine.ShadowEngine
+	runbooks         *engine.RunbookGenerator
 	actuator         scaler.Actuator
 	watchdog         *scaler.Watchdog
 	killSwitch       *scaler.AtomicKillSwitch
@@ -54,6 +58,16 @@ type Config struct {
 	K8sMaxCeiling   int
 	DryRun          bool
 	LiveScale       bool
+	ShadowMode      bool
+	EnableGemini    bool
+	VertexModel     string
+	VertexRegion    string
+	VertexBaseURL   string
+	GeminiAPIKey    string
+	LLMReasoner     engine.LLMReasoner
+	StrictLLMFail   bool
+	PilotCustomer   string
+	PilotEnv        string
 	CloudRunBaseURL string
 	TokenProvider   scaler.TokenProvider
 	KillSwitchFile  string
@@ -63,8 +77,8 @@ type Config struct {
 	HTTPClient      *http.Client
 }
 
-// NewAgent constructs an Agent wired to ReasoningEngine, a pluggable Actuator (Cloud Run or GKE),
-// Watchdog, KillSwitch, and AuditLogger.
+// NewAgent constructs an Agent wired to ReasoningEngine, TrafficForecaster, optional Vertex AI Gemini,
+// ShadowEngine, RunbookGenerator, pluggable Actuator (Cloud Run or GKE), Watchdog, KillSwitch, and AuditLogger.
 func NewAgent(cfg Config) *Agent {
 	if cfg.TelemetryURL == "" {
 		cfg.TelemetryURL = "http://127.0.0.1:8080/telemetry/window"
@@ -100,6 +114,9 @@ func NewAgent(cfg Config) *Agent {
 	if cfg.LiveScale {
 		dryRun = false
 	}
+	if cfg.ShadowMode {
+		dryRun = true
+	}
 
 	var actuator scaler.Actuator
 	activeTargetName := strings.TrimSpace(cfg.CloudRunService)
@@ -117,7 +134,7 @@ func NewAgent(cfg Config) *Agent {
 			ProjectID:          cfg.GCPProject,
 			Region:             cfg.GCPRegion,
 			DryRun:             dryRun,
-			LiveScale:          cfg.LiveScale,
+			LiveScale:          cfg.LiveScale && !cfg.ShadowMode,
 			MaxReplicasCeiling: cfg.K8sMaxCeiling,
 			TokenProvider:      cfg.TokenProvider,
 			KillSwitch:         ks,
@@ -132,7 +149,7 @@ func NewAgent(cfg Config) *Agent {
 			Region:          cfg.GCPRegion,
 			ServiceName:     cfg.CloudRunService,
 			DryRun:          dryRun,
-			LiveScale:       cfg.LiveScale,
+			LiveScale:       cfg.LiveScale && !cfg.ShadowMode,
 			CloudRunBaseURL: cfg.CloudRunBaseURL,
 			TokenProvider:   cfg.TokenProvider,
 			KillSwitch:      ks,
@@ -143,13 +160,59 @@ func NewAgent(cfg Config) *Agent {
 		})
 	}
 
+	reasoningEngine := engine.NewReasoningEngine(engine.ScaleDownCooldownSeconds)
+
+	var vertexClient *engine.VertexAIClient
+	if cfg.EnableGemini {
+		vRegion := strings.TrimSpace(cfg.VertexRegion)
+		if vRegion == "" {
+			vRegion = cfg.GCPRegion
+		}
+		tp := cfg.TokenProvider
+		if tp == nil && cfg.GeminiAPIKey == "" {
+			tp = scaler.NewADCTokenProvider(context.Background(), scaler.ADCConfig{
+				ProjectID: cfg.GCPProject,
+			})
+		}
+		vertexClient = engine.NewVertexAIClient(engine.VertexAIConfig{
+			ProjectID:     cfg.GCPProject,
+			Region:        vRegion,
+			Model:         cfg.VertexModel,
+			BaseURL:       cfg.VertexBaseURL,
+			TokenProvider: tp,
+			APIKey:        cfg.GeminiAPIKey,
+			HTTPClient:    httpClient,
+		})
+		reasoningEngine.SetLLMReasoner(vertexClient, cfg.StrictLLMFail)
+	} else if cfg.LLMReasoner != nil {
+		reasoningEngine.SetLLMReasoner(cfg.LLMReasoner, cfg.StrictLLMFail)
+	}
+
+	pilotCustomer := strings.TrimSpace(cfg.PilotCustomer)
+	if pilotCustomer == "" {
+		pilotCustomer = "Unnamed Design Partner"
+	}
+	pilotEnv := strings.TrimSpace(cfg.PilotEnv)
+	if pilotEnv == "" {
+		pilotEnv = "staging"
+	}
+
 	return &Agent{
-		telemetryURL:     strings.TrimSpace(cfg.TelemetryURL),
-		storeURL:         strings.TrimRight(strings.TrimSpace(cfg.StoreURL), "/"),
-		cloudRunService:  activeTargetName,
-		target:           target,
-		liveScale:        cfg.LiveScale,
-		engine:           engine.NewReasoningEngine(engine.ScaleDownCooldownSeconds),
+		telemetryURL:    strings.TrimSpace(cfg.TelemetryURL),
+		storeURL:        strings.TrimRight(strings.TrimSpace(cfg.StoreURL), "/"),
+		cloudRunService: activeTargetName,
+		target:          target,
+		liveScale:       cfg.LiveScale && !cfg.ShadowMode,
+		shadowMode:      cfg.ShadowMode,
+		pilotMeta: engine.PilotMetadata{
+			CustomerName: pilotCustomer,
+			ServiceName:  activeTargetName,
+			Environment:  pilotEnv,
+			Region:       cfg.GCPRegion,
+		},
+		engine:           reasoningEngine,
+		shadow:           engine.NewShadowEngine(reasoningEngine, 1000),
+		runbooks:         engine.NewRunbookGenerator(vertexClient),
 		actuator:         actuator,
 		watchdog:         scaler.NewWatchdog(actuator),
 		killSwitch:       ks,
@@ -169,8 +232,43 @@ func (a *Agent) AuditLogger() scaler.AuditLogger {
 	return a.auditLogger
 }
 
-// NewAdminHandler exposes kill-switch and immutable audit-log verification endpoints.
+// ShadowEngine returns the agent's passive counterfactual ShadowEngine.
+func (a *Agent) ShadowEngine() *engine.ShadowEngine {
+	return a.shadow
+}
+
+// RunbookGenerator returns the agent's post-incident runbook generator.
+func (a *Agent) RunbookGenerator() *engine.RunbookGenerator {
+	return a.runbooks
+}
+
+// HTTPHandler returns the full agent HTTP handler including admin, shadow, calendar, and runbook endpoints.
+func (a *Agent) HTTPHandler() http.Handler {
+	return newAgentHTTPHandlerWithMeta(a.killSwitch, a.auditLogger, a.shadow, a.runbooks, a.pilotMeta)
+}
+
+// NewAdminHandler exposes kill-switch and immutable audit-log verification endpoints (backward-compatible wrapper).
 func NewAdminHandler(ks *scaler.AtomicKillSwitch, audit scaler.AuditLogger) http.Handler {
+	return NewAgentHTTPHandler(ks, audit, nil, nil)
+}
+
+// NewAgentHTTPHandler exposes kill-switch, audit-log, Shadow Mode, marketing-calendar, and runbook endpoints with CORS.
+func NewAgentHTTPHandler(
+	ks *scaler.AtomicKillSwitch,
+	audit scaler.AuditLogger,
+	shadow *engine.ShadowEngine,
+	runbooks *engine.RunbookGenerator,
+) http.Handler {
+	return newAgentHTTPHandlerWithMeta(ks, audit, shadow, runbooks, engine.PilotMetadata{})
+}
+
+func newAgentHTTPHandlerWithMeta(
+	ks *scaler.AtomicKillSwitch,
+	audit scaler.AuditLogger,
+	shadow *engine.ShadowEngine,
+	runbooks *engine.RunbookGenerator,
+	meta engine.PilotMetadata,
+) http.Handler {
 	mux := http.NewServeMux()
 	writeJSON := func(w http.ResponseWriter, status int, payload interface{}) {
 		w.Header().Set("Content-Type", "application/json")
@@ -227,7 +325,81 @@ func NewAdminHandler(ks *scaler.AtomicKillSwitch, audit scaler.AuditLogger) http
 		})
 	})
 
-	return mux
+	mux.HandleFunc("GET /shadow/latest", func(w http.ResponseWriter, _ *http.Request) {
+		if shadow == nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "shadow engine not enabled"})
+			return
+		}
+		latest, ok := shadow.Latest()
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "no shadow observation recorded yet"})
+			return
+		}
+		writeJSON(w, http.StatusOK, latest)
+	})
+
+	mux.HandleFunc("GET /shadow/report", func(w http.ResponseWriter, _ *http.Request) {
+		if shadow == nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "shadow engine not enabled"})
+			return
+		}
+		writeJSON(w, http.StatusOK, shadow.BuildReport(meta))
+	})
+
+	mux.HandleFunc("POST /admin/calendar/evaluate", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			BaselineRPS float64                `json:"baseline_rps"`
+			Now         string                 `json:"now,omitempty"`
+			Events      []engine.CampaignEvent `json:"events"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON payload: " + err.Error()})
+			return
+		}
+		evalAt := time.Now().UTC()
+		if strings.TrimSpace(body.Now) != "" {
+			parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(body.Now))
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid now timestamp (expected RFC3339)"})
+				return
+			}
+			evalAt = parsed
+		}
+		rec := engine.EvaluatePreWarm(evalAt, body.BaselineRPS, body.Events)
+		writeJSON(w, http.StatusOK, rec)
+	})
+
+	mux.HandleFunc("POST /admin/runbook", func(w http.ResponseWriter, r *http.Request) {
+		gen := runbooks
+		if gen == nil {
+			gen = engine.NewRunbookGenerator(nil)
+		}
+		var rep engine.ShadowReportV2
+		if r.Body != nil {
+			if err := json.NewDecoder(r.Body).Decode(&rep); err != nil || rep.SchemaVersion == "" {
+				if shadow != nil {
+					rep = shadow.BuildReport(meta)
+				} else {
+					rep = engine.NewShadowEngine(nil, 10).BuildReport(meta)
+				}
+			}
+		} else if shadow != nil {
+			rep = shadow.BuildReport(meta)
+		}
+		rb := gen.GenerateFromShadowReport(r.Context(), rep)
+		writeJSON(w, http.StatusOK, rb)
+	})
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // CurrentInstances returns the agent's tracked active instance count.
@@ -271,6 +443,7 @@ func FormatTerminalReport(r engine.AnalysisReport) string {
 }
 
 // RunSingleTick executes one evaluation cycle wrapped inside the strict 2000ms Watchdog.
+// In Shadow Mode, zero Cloud Run, GKE, or target-store mutations are dispatched.
 func (a *Agent) RunSingleTick(ctx context.Context, window engine.TelemetryWindow) (scaler.AgentDecision, engine.AnalysisReport, scaler.ScalingResult) {
 	start := time.Now()
 	var (
@@ -278,10 +451,63 @@ func (a *Agent) RunSingleTick(ctx context.Context, window engine.TelemetryWindow
 		capturedReport   engine.AnalysisReport
 	)
 
-	// In liveScale mode, let CloudRunScaler dispatch inventory locks asynchronously once;
+	// In Shadow Mode, observe strictly passively without invoking any actuator mutation.
+	if a.shadowMode {
+		dec, rep, err := a.engine.AnalyzeSecondWithContext(ctx, window, start)
+		elapsedMs := float64(time.Since(start).Microseconds()) / 1000.0
+		if err != nil {
+			dec = scaler.AgentDecision{
+				RecommendedMinInstances: a.currentInstances,
+				Reasoning:               fmt.Sprintf("Shadow mode failsafe engaged: %v", err),
+				ActionRequired:          false,
+				FailsafeActive:          true,
+			}
+			rep = engine.AnalysisReport{
+				ReportID:          "shadow-failsafe-" + fmt.Sprintf("%d", time.Now().Unix()),
+				Timestamp:         time.Now().UTC().Format(time.RFC3339),
+				TrafficPhase:      "FAILSAFE_ACTIVE",
+				CurrentInstances:  window.ActiveInstances,
+				TargetInstances:   a.currentInstances,
+				ScalingAction:     "HOLD",
+				Reasoning:         dec.Reasoning,
+				DecisionLatencyMs: elapsedMs,
+				WatchdogStatus:    "FAILSAFE_ENGAGED: Native Autoscaler Active",
+				GuardrailsPassed:  true,
+			}
+			a.shadow.RecordObservation(window, dec, rep)
+			return dec, rep, scaler.ScalingResult{
+				Timestamp:       time.Now().UTC(),
+				Status:          "FAILSAFE_ENGAGED: Native Autoscaler Active",
+				TargetService:   a.cloudRunService,
+				MinInstances:    a.currentInstances,
+				PreviousMin:     a.currentInstances,
+				ExecutionMs:     int64(elapsedMs),
+				Reasoning:       dec.Reasoning,
+				FailsafeEngaged: true,
+			}
+		}
+
+		rep.DecisionLatencyMs = elapsedMs
+		rep.WatchdogStatus = fmt.Sprintf("SHADOW_READ_ONLY (%.2fms <= 2000ms SLA)", elapsedMs)
+		a.shadow.RecordObservation(window, dec, rep)
+		return dec, rep, scaler.ScalingResult{
+			Timestamp:     time.Now().UTC(),
+			Status:        "SHADOW_OBSERVED: No mutation executed",
+			TargetService: a.cloudRunService,
+			MinInstances:  dec.RecommendedMinInstances,
+			PreviousMin:   window.ActiveInstances,
+			ExecutionMs:   int64(elapsedMs),
+			Reasoning:     dec.Reasoning,
+		}
+	}
+
+	// In liveScale mode, let Actuator dispatch inventory locks asynchronously once;
 	// in dry-run mode, post directly to local target-store-service.
-	scaleRes := a.watchdog.ExecuteWithTimeout(ctx, func(_ context.Context) (scaler.AgentDecision, error) {
-		dec, rep := a.engine.AnalyzeSecond(window, start)
+	scaleRes := a.watchdog.ExecuteWithTimeout(ctx, func(wdCtx context.Context) (scaler.AgentDecision, error) {
+		dec, rep, err := a.engine.AnalyzeSecondWithContext(wdCtx, window, start)
+		if err != nil {
+			return scaler.AgentDecision{}, err
+		}
 		capturedDecision = dec
 		capturedReport = rep
 		// Suppress duplicate async lock inside scaler when local dry-run posts synchronously below.
@@ -311,12 +537,14 @@ func (a *Agent) RunSingleTick(ctx context.Context, window engine.TelemetryWindow
 				GuardrailsPassed:  true,
 			}
 		}
+		a.shadow.RecordObservation(window, capturedDecision, capturedReport)
 		// Keep a.currentInstances unchanged on failsafe!
 		return capturedDecision, capturedReport, scaleRes
 	}
 
 	capturedReport.DecisionLatencyMs = elapsedMs
 	capturedReport.WatchdogStatus = fmt.Sprintf("PASS (%.2fms <= 2000ms SLA)", elapsedMs)
+	a.shadow.RecordObservation(window, capturedDecision, capturedReport)
 
 	if capturedDecision.ActionRequired {
 		a.currentInstances = scaleRes.MinInstances
@@ -358,12 +586,16 @@ func (a *Agent) postJSON(parentCtx context.Context, url string, payload interfac
 	_ = resp.Body.Close()
 }
 
-// RunLiveLoop polls telemetry-interceptor every second and controls target scaling.
+// RunLiveLoop polls telemetry-interceptor every second and controls target scaling (or observes passively in shadow mode).
 func (a *Agent) RunLiveLoop(ctx context.Context) {
+	modeLabel := "LIVE"
+	if a.shadowMode {
+		modeLabel = "SHADOW (PASSIVE READ-ONLY)"
+	}
 	fmt.Println(strings.Repeat("=", 80))
-	fmt.Println("🤖 PulseGuard Live Autonomous Agent Daemon Active (Go)")
+	fmt.Printf("🤖 PulseGuard Autonomous Agent Daemon Active [%s] (Go)\n", modeLabel)
 	fmt.Printf("Monitoring:            %s\n", a.telemetryURL)
-	fmt.Printf("Actuation Target:      %s (live_scale=%v, service=%s)\n", a.storeURL, a.liveScale, a.cloudRunService)
+	fmt.Printf("Actuation Target:      %s (live_scale=%v, shadow_mode=%v, service=%s)\n", a.storeURL, a.liveScale, a.shadowMode, a.cloudRunService)
 	fmt.Println("Guardrails Enforced:   Min Instances: 1..15 | Confidence: >= 0.85 | Watchdog: 2000ms")
 	fmt.Println(strings.Repeat("=", 80))
 
@@ -468,15 +700,25 @@ func envOrDefault(key, fallback string) string {
 	return fallback
 }
 
+func envBool(key string) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	return v == "1" || v == "true" || v == "yes"
+}
+
 func main() {
 	defaultProject := envOrDefault("GCP_PROJECT_ID", envOrDefault("GOOGLE_CLOUD_PROJECT", ""))
-	mode := flag.String("mode", "sim", "Mode: sim (synthetic traffic) or live (monitoring telemetry-interceptor)")
+	mode := flag.String("mode", "sim", "Mode: sim (synthetic traffic), live (monitoring & scaling), or shadow (passive read-only)")
 	seconds := flag.Int("seconds", 35, "Simulation duration in seconds (for sim mode)")
 	telemetryURL := flag.String("telemetry-url", envOrDefault("TELEMETRY_URL", "http://127.0.0.1:8080/telemetry/window"), "Telemetry interceptor URL")
 	storeURL := flag.String("store-url", envOrDefault("STORE_URL", "http://127.0.0.1:8000"), "Target store URL")
 	dryRun := flag.Bool("dry-run", true, "Dry run mode (default unless -live-scale is set)")
-	liveScale := flag.Bool("live-scale", false, "Enable live Cloud Run Admin API v2 PATCH scaling (guarded opt-in)")
-	gcpProject := flag.String("gcp-project", defaultProject, "Target GCP project ID for Cloud Run Admin API v2")
+	liveScale := flag.Bool("live-scale", false, "Enable live Cloud Run / GKE scaling mutations (guarded opt-in)")
+	enableGemini := flag.Bool("enable-gemini", envBool("ENABLE_GEMINI"), "Enable real Google Gemini via Vertex AI Structured Output")
+	vertexModel := flag.String("vertex-model", envOrDefault("VERTEX_AI_MODEL", "gemini-2.5-flash"), "Vertex AI Gemini model ID")
+	vertexRegion := flag.String("vertex-region", envOrDefault("VERTEX_AI_REGION", envOrDefault("GCP_REGION", "asia-south1")), "Vertex AI region")
+	pilotCustomer := flag.String("pilot-customer", envOrDefault("PILOT_CUSTOMER", "Unnamed Design Partner"), "Customer name for Shadow Mode reports")
+	pilotEnv := flag.String("pilot-env", envOrDefault("PILOT_ENV", "staging"), "Environment name for Shadow Mode reports")
+	gcpProject := flag.String("gcp-project", defaultProject, "Target GCP project ID for Cloud Run / Vertex AI")
 	gcpRegion := flag.String("gcp-region", envOrDefault("GCP_REGION", "asia-south1"), "Target GCP region for Cloud Run Admin API v2")
 	cloudRunService := flag.String("cloud-run-service", envOrDefault("CLOUD_RUN_SERVICE", "pulseguard-store"), "Target Cloud Run service name")
 	target := flag.String("target", envOrDefault("PULSEGUARD_TARGET", "cloudrun"), "Actuation target: cloudrun | gke")
@@ -487,11 +729,12 @@ func main() {
 	k8sMaxCeiling := flag.Int("k8s-max-ceiling", 0, "Optional max replica ceiling for GKE (clamped <= 30)")
 	auditLogPath := flag.String("audit-log", envOrDefault("AUDIT_LOG_PATH", ""), "Optional JSONL path for immutable hash-chained scaling audit logs")
 	killSwitchFile := flag.String("kill-switch-file", envOrDefault("PULSEGUARD_KILL_SWITCH_FILE", ""), "Optional sentinel file path to trigger instant kill switch")
-	adminAddr := flag.String("admin-addr", envOrDefault("ADMIN_ADDR", ""), "Optional listen address for kill-switch & audit admin HTTP endpoints (e.g. :9090)")
+	adminAddr := flag.String("admin-addr", envOrDefault("ADMIN_ADDR", ""), "Optional listen address for admin & shadow HTTP endpoints (e.g. :9090)")
 	flag.Parse()
 
+	isShadow := strings.EqualFold(*mode, "shadow")
 	effectiveDryRun := *dryRun
-	if *liveScale {
+	if *liveScale && !isShadow {
 		effectiveDryRun = false
 	}
 
@@ -508,7 +751,13 @@ func main() {
 		K8sTargetName:   *k8sTargetName,
 		K8sMaxCeiling:   *k8sMaxCeiling,
 		DryRun:          effectiveDryRun,
-		LiveScale:       *liveScale,
+		LiveScale:       *liveScale && !isShadow,
+		ShadowMode:      isShadow,
+		EnableGemini:    *enableGemini,
+		VertexModel:     *vertexModel,
+		VertexRegion:    *vertexRegion,
+		PilotCustomer:   *pilotCustomer,
+		PilotEnv:        *pilotEnv,
 		AuditLogPath:    *auditLogPath,
 		KillSwitchFile:  *killSwitchFile,
 	})
@@ -516,11 +765,11 @@ func main() {
 	if strings.TrimSpace(*adminAddr) != "" {
 		adminSrv := &http.Server{
 			Addr:              strings.TrimSpace(*adminAddr),
-			Handler:           NewAdminHandler(agent.KillSwitch(), agent.AuditLogger()),
+			Handler:           agent.HTTPHandler(),
 			ReadHeaderTimeout: 5 * time.Second,
 		}
 		go func() {
-			fmt.Printf("[PulseGuard] Admin endpoints listening on %s (/admin/kill-switch, /admin/audit)\n", adminSrv.Addr)
+			fmt.Printf("[PulseGuard] HTTP API listening on %s (/shadow/latest, /shadow/report, /admin/kill-switch, /admin/audit, /admin/calendar/evaluate, /admin/runbook)\n", adminSrv.Addr)
 			if err := adminSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 				fmt.Fprintf(os.Stderr, "[PulseGuard] Admin server error: %v\n", err)
 			}
@@ -528,7 +777,7 @@ func main() {
 	}
 
 	ctx := context.Background()
-	if strings.EqualFold(*mode, "live") {
+	if strings.EqualFold(*mode, "live") || isShadow {
 		agent.RunLiveLoop(ctx)
 	} else {
 		agent.RunSimulationStream(ctx, *seconds)

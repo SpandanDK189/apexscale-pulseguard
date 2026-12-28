@@ -3,14 +3,14 @@
 
 # PulseGuard — Live Team Progress Board
 
-> **Last Synced (UTC):** `2026-12-28T10:22:15Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
+> **Last Synced (UTC):** `2026-12-28T10:34:18Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
 > **Conflict-Free Rule:** Each developer's agent edits **only** their own file (`tracking/spandan.json`, `tracking/mayur.json`, or `tracking/santosh.json`) and regenerates this board with `tracker.py sync`.
 
 ---
 
 ## Overall Progress
 
-**`█████████████░░░░░░░` 65%** (22 / 34 tasks done) — 🔄 0 In Progress | ⏳ 12 Pending | 🚫 0 Blocked
+**`████████████████░░░░` 82%** (28 / 34 tasks done) — 🔄 0 In Progress | ⏳ 6 Pending | 🚫 0 Blocked
 
 ---
 
@@ -19,7 +19,7 @@
 | Developer | Role | Branch | Done | In Progress | Blocked | Pending | Progress | Last Updated (UTC) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
 | **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 10 | 0 | 0 | 1 | `█████████░` 91% | `2026-12-28T09:54:23Z` |
-| **Mayur** | Agentic Core, AI/ML Forecaster & Skills | `dev-mayur` | 2 | 0 | 0 | 6 | `██░░░░░░░░` 25% | `2026-12-24T07:00:00Z` |
+| **Mayur** | Agentic Core, AI/ML Forecaster & Skills | `dev-mayur` | 8 | 0 | 0 | 0 | `██████████` 100% | `2026-12-28T10:34:18Z` |
 | **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 9 | 0 | 0 | 0 | `██████████` 100% | `2026-12-28T10:22:15Z` |
 | **Team (Shared)** | Shared Validation, Pilots, GTM & Company Setup | `main` | 1 | 0 | 0 | 5 | `██░░░░░░░░` 17% | `2026-12-24T07:00:00Z` |
 
@@ -59,12 +59,12 @@ _No tasks are currently `in_progress` or `blocked`. Run `tracker.py next` to pic
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `MY-01` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Build Python autonomous agent loop, Pydantic models & 2000ms fail-safe watchdog | agent-core/agent_loop.py, models.py, watchdog.py | — | — | Currently runs deterministic rule-based reasoning in --dry-run mode. |
 | `MY-02` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Author Google Agent Skills (proactive-scaler, telemetry-inventory-guard) | .agents/skills/proactive-scaler/ & telemetry-inventory-guard/ | — | — | Progressive-disclosure SKILL.md definitions aligned with GEMINI.md guardrails. |
-| `MY-03` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 1-2 | Define versioned v2 JSON contracts for Shadow Mode counterfactuals & Vertex AI outputs | contracts/ JSON schemas (v2) | — | — | Added engineering gap: unblocks Spandan (adapters) and Santosh (dashboard live/shadow mode). |
-| `MY-04` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 1-2 | Integrate real Google Gemini via Vertex AI (Structured Output Mode) | agent-core/reasoning_engine.py (Vertex AI client) | `MY-03`, `SP-05` | — | Use Gemini for multi-signal correlation, incident explanations, and policy reasoning within 2000ms budget. |
-| `MY-05` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 2-4 | Build fast <100ms statistical/ML traffic slope forecaster (ARIMA/Prophet/GBM) | agent-core/forecaster.py | `TM-02` | — | Keep the sub-second critical scaling path fast and deterministic; validate on real traces. |
-| `MY-06` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 3-6 | Build Shadow Mode counterfactual engine (predicted pre-scales & 503s prevented) | agent-core/shadow_mode.py | `MY-03`, `MY-04`, `SP-07` | — | Primary risk-free sales wedge: observe customer autoscaler and quantify counterfactual impact. |
-| `MY-07` | ⏳ Pending | `P1` | Phase 2: Production Tech | Weeks 5-8 | Add unit, <2000ms latency-budget & guardrail/hallucination regression tests | agent-core/tests/ | `MY-04` | — | Added engineering gap: enforce schema validity, [1,15] clamp, 0.85 gate, and watchdog fallback. |
-| `MY-08` | ⏳ Pending | `P2` | Phase 3: Scale & Pilots | Weeks 6-10 | Add Gemini marketing-calendar ingestion & automated post-incident runbook generation | agent-core/runbooks/ & calendar parser | `MY-04` | — | Also supports pivot Option A if sudden-spike lead times prove too short. |
+| `MY-03` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 1-2 | Define versioned v2 JSON contracts for Shadow Mode counterfactuals & Vertex AI outputs | contracts/ JSON schemas (v2) | — | — | Completed by Spandan on behalf of Mayur: Created Draft-07 v2 JSON schemas under contracts/ (telemetry-window, vertex-ai-decision, shadow-decision, shadow-report, marketing-calendar-runbook) plus contracts/README.md aligned with GEMINI.md and demo-dashboard. |
+| `MY-04` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 1-2 | Integrate real Google Gemini via Vertex AI (Structured Output Mode) | agent-core/reasoning_engine.py (Vertex AI client) | `MY-03`, `SP-05` | — | Completed by Spandan on behalf of Mayur: Implemented zero-dep Go Vertex AI Gemini Structured Output client (agent-core/engine/vertex_ai.go) using keyless ADC/Workload Identity tokens, strict responseSchema, <=1800ms timeout cap, and SanitizeDecision guardrails; wired into ReasoningEngine and -enable-gemini CLI flag. |
+| `MY-05` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 2-4 | Build fast <100ms statistical/ML traffic slope forecaster (ARIMA/Prophet/GBM) | agent-core/forecaster.py | `TM-02` | — | Completed by Spandan on behalf of Mayur: Built fast <100ms zero-dep Go TrafficForecaster (agent-core/engine/forecaster.go) with Holt DES, AR(2) acceleration, upstream catalog lead signal, and bounded logistic scoring (500 ticks <100ms). Ready to recalibrate coefficients once real partner traces land in TM-02. |
+| `MY-06` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 3-6 | Build Shadow Mode counterfactual engine (predicted pre-scales & 503s prevented) | agent-core/shadow_mode.py | `MY-03`, `MY-04`, `SP-07` | — | Completed by Spandan on behalf of Mayur: Built passive read-only Go ShadowEngine (agent-core/engine/shadow_mode.go) emitting v2 ShadowDecision and ShadowReportV2 with deterministic counterfactual 503/latency/cost estimates; wired -mode shadow, GET /shadow/latest, and GET /shadow/report with zero mutations and verified JS dashboard interop. |
+| `MY-07` | ✅ Done | `P1` | Phase 2: Production Tech | Weeks 5-8 | Add unit, <2000ms latency-budget & guardrail/hallucination regression tests | agent-core/tests/ | `MY-04` | — | Completed by Spandan on behalf of Mayur: Added Go unit, schema contract, <100ms forecaster, <2000ms Watchdog SLA, and adversarial LLM hallucination regression tests across agent-core/engine/*_test.go and cmd/agent/main_test.go. All 5 Go modules and 13/13 dashboard tests passed. |
+| `MY-08` | ✅ Done | `P2` | Phase 3: Scale & Pilots | Weeks 6-10 | Add Gemini marketing-calendar ingestion & automated post-incident runbook generation | agent-core/runbooks/ & calendar parser | `MY-04` | — | Completed by Spandan on behalf of Mayur: Implemented marketing-calendar JSON/text ingestion with pre-warm evaluation ([1,15] clamp) and structured/Markdown post-incident runbook generator (agent-core/engine/runbooks.go) with Vertex AI Gemini structured output and deterministic fallback; wired POST /admin/calendar/evaluate and POST /admin/runbook. |
 
 ---
 

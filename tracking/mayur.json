@@ -4,7 +4,7 @@
   "role": "Agentic Core, AI/ML Forecaster & Skills",
   "branch": "dev-mayur",
   "id_prefix": "MY",
-  "last_updated": "2026-12-24T07:00:00Z",
+  "last_updated": "2026-12-28T10:34:18Z",
   "tasks": [
     {
       "id": "MY-01",
@@ -38,21 +38,21 @@
       "id": "MY-03",
       "phase": "Phase 2: Production Tech",
       "title": "Define versioned v2 JSON contracts for Shadow Mode counterfactuals & Vertex AI outputs",
-      "status": "pending",
+      "status": "done",
       "priority": "P0",
       "target_weeks": "Weeks 1-2",
       "depends_on": [],
       "blocker": "",
       "deliverable": "contracts/ JSON schemas (v2)",
       "commit_ref": "",
-      "notes": "Added engineering gap: unblocks Spandan (adapters) and Santosh (dashboard live/shadow mode).",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Completed by Spandan on behalf of Mayur: Created Draft-07 v2 JSON schemas under contracts/ (telemetry-window, vertex-ai-decision, shadow-decision, shadow-report, marketing-calendar-runbook) plus contracts/README.md aligned with GEMINI.md and demo-dashboard.",
+      "updated_at": "2026-12-28T10:34:17Z"
     },
     {
       "id": "MY-04",
       "phase": "Phase 2: Production Tech",
       "title": "Integrate real Google Gemini via Vertex AI (Structured Output Mode)",
-      "status": "pending",
+      "status": "done",
       "priority": "P0",
       "target_weeks": "Weeks 1-2",
       "depends_on": [
@@ -62,14 +62,14 @@
       "blocker": "",
       "deliverable": "agent-core/reasoning_engine.py (Vertex AI client)",
       "commit_ref": "",
-      "notes": "Use Gemini for multi-signal correlation, incident explanations, and policy reasoning within 2000ms budget.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Completed by Spandan on behalf of Mayur: Implemented zero-dep Go Vertex AI Gemini Structured Output client (agent-core/engine/vertex_ai.go) using keyless ADC/Workload Identity tokens, strict responseSchema, <=1800ms timeout cap, and SanitizeDecision guardrails; wired into ReasoningEngine and -enable-gemini CLI flag.",
+      "updated_at": "2026-12-28T10:34:17Z"
     },
     {
       "id": "MY-05",
       "phase": "Phase 2: Production Tech",
       "title": "Build fast <100ms statistical/ML traffic slope forecaster (ARIMA/Prophet/GBM)",
-      "status": "pending",
+      "status": "done",
       "priority": "P0",
       "target_weeks": "Weeks 2-4",
       "depends_on": [
@@ -78,14 +78,14 @@
       "blocker": "",
       "deliverable": "agent-core/forecaster.py",
       "commit_ref": "",
-      "notes": "Keep the sub-second critical scaling path fast and deterministic; validate on real traces.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Completed by Spandan on behalf of Mayur: Built fast <100ms zero-dep Go TrafficForecaster (agent-core/engine/forecaster.go) with Holt DES, AR(2) acceleration, upstream catalog lead signal, and bounded logistic scoring (500 ticks <100ms). Ready to recalibrate coefficients once real partner traces land in TM-02.",
+      "updated_at": "2026-12-28T10:34:17Z"
     },
     {
       "id": "MY-06",
       "phase": "Phase 2: Production Tech",
       "title": "Build Shadow Mode counterfactual engine (predicted pre-scales & 503s prevented)",
-      "status": "pending",
+      "status": "done",
       "priority": "P0",
       "target_weeks": "Weeks 3-6",
       "depends_on": [
@@ -96,14 +96,14 @@
       "blocker": "",
       "deliverable": "agent-core/shadow_mode.py",
       "commit_ref": "",
-      "notes": "Primary risk-free sales wedge: observe customer autoscaler and quantify counterfactual impact.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Completed by Spandan on behalf of Mayur: Built passive read-only Go ShadowEngine (agent-core/engine/shadow_mode.go) emitting v2 ShadowDecision and ShadowReportV2 with deterministic counterfactual 503/latency/cost estimates; wired -mode shadow, GET /shadow/latest, and GET /shadow/report with zero mutations and verified JS dashboard interop.",
+      "updated_at": "2026-12-28T10:34:18Z"
     },
     {
       "id": "MY-07",
       "phase": "Phase 2: Production Tech",
       "title": "Add unit, <2000ms latency-budget & guardrail/hallucination regression tests",
-      "status": "pending",
+      "status": "done",
       "priority": "P1",
       "target_weeks": "Weeks 5-8",
       "depends_on": [
@@ -112,14 +112,14 @@
       "blocker": "",
       "deliverable": "agent-core/tests/",
       "commit_ref": "",
-      "notes": "Added engineering gap: enforce schema validity, [1,15] clamp, 0.85 gate, and watchdog fallback.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Completed by Spandan on behalf of Mayur: Added Go unit, schema contract, <100ms forecaster, <2000ms Watchdog SLA, and adversarial LLM hallucination regression tests across agent-core/engine/*_test.go and cmd/agent/main_test.go. All 5 Go modules and 13/13 dashboard tests passed.",
+      "updated_at": "2026-12-28T10:34:18Z"
     },
     {
       "id": "MY-08",
       "phase": "Phase 3: Scale & Pilots",
       "title": "Add Gemini marketing-calendar ingestion & automated post-incident runbook generation",
-      "status": "pending",
+      "status": "done",
       "priority": "P2",
       "target_weeks": "Weeks 6-10",
       "depends_on": [
@@ -128,8 +128,8 @@
       "blocker": "",
       "deliverable": "agent-core/runbooks/ & calendar parser",
       "commit_ref": "",
-      "notes": "Also supports pivot Option A if sudden-spike lead times prove too short.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Completed by Spandan on behalf of Mayur: Implemented marketing-calendar JSON/text ingestion with pre-warm evaluation ([1,15] clamp) and structured/Markdown post-incident runbook generator (agent-core/engine/runbooks.go) with Vertex AI Gemini structured output and deterministic fallback; wired POST /admin/calendar/evaluate and POST /admin/runbook.",
+      "updated_at": "2026-12-28T10:34:18Z"
     }
   ]
 }

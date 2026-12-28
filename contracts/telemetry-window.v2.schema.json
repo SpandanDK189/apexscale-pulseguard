@@ -1,0 +1,88 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pulseguard.apexscale.dev/contracts/telemetry-window.v2.schema.json",
+  "title": "PulseGuard Telemetry Window v2",
+  "description": "Backward-compatible v2 extension of GEMINI.md Section 4.1 sliding-window telemetry payload.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": ["v1", "v2"]
+    },
+    "ingestion_source": {
+      "type": "string",
+      "enum": ["proxy", "otlp_traces", "otlp_metrics", "lb_logs", "prometheus", "cloud_monitoring", "synthetic"]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "window_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "current_rps": {
+      "type": "number",
+      "minimum": 0
+    },
+    "delta_rps": {
+      "type": "number"
+    },
+    "p50_latency_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "p95_latency_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "latency_slope": {
+      "type": "number"
+    },
+    "error_rate_5xx": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "active_instances": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "current_concurrency_per_instance": {
+      "type": "number",
+      "minimum": 0
+    },
+    "monitored_endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint": { "type": "string" },
+          "rps": { "type": "number", "minimum": 0 },
+          "p95_ms": { "type": "number", "minimum": 0 }
+        },
+        "required": ["endpoint", "rps", "p95_ms"],
+        "additionalProperties": false
+      }
+    },
+    "marketplace_webhook_lag_ms": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "timestamp",
+    "window_seconds",
+    "current_rps",
+    "delta_rps",
+    "p50_latency_ms",
+    "p95_latency_ms",
+    "latency_slope",
+    "error_rate_5xx",
+    "active_instances",
+    "current_concurrency_per_instance",
+    "marketplace_webhook_lag_ms"
+  ],
+  "additionalProperties": false
+}

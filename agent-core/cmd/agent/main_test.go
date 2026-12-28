@@ -314,3 +314,113 @@ func TestRunSingleTickGKETargetHPAPatch(t *testing.T) {
 		t.Fatalf("expected scaled minReplicas == currentInstances (%d), got %d", agent.CurrentInstances(), gotMin)
 	}
 }
+
+func TestShadowModeZeroMutationsAndHTTPEndpoints(t *testing.T) {
+	var mutations int32
+	storeSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&mutations, 1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer storeSrv.Close()
+
+	agent := NewAgent(Config{
+		StoreURL:        storeSrv.URL,
+		CloudRunService: "pulseguard-store",
+		ShadowMode:      true,
+		LiveScale:       true, // Must STILL execute zero mutations when ShadowMode=true!
+		PilotCustomer:   "Pilot D2C",
+		PilotEnv:        "staging",
+	})
+
+	apiSrv := httptest.NewServer(agent.HTTPHandler())
+	defer apiSrv.Close()
+
+	// Before first tick -> /shadow/latest returns 404.
+	resp, err := http.Get(apiSrv.URL + "/shadow/latest")
+	if err != nil || resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 before first shadow tick, got resp=%v err=%v", resp, err)
+	}
+	if resp.Header.Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("expected CORS header *, got %q", resp.Header.Get("Access-Control-Allow-Origin"))
+	}
+	_ = resp.Body.Close()
+
+	// Run surge tick in Shadow Mode.
+	surge := engine.TelemetryWindow{
+		Timestamp:                     time.Now().UTC().Format(time.RFC3339),
+		WindowSeconds:                 15,
+		CurrentRPS:                    120.0,
+		DeltaRPS:                      75.0,
+		P50LatencyMs:                  380.0,
+		P95LatencyMs:                  820.0,
+		LatencySlope:                  35.0,
+		ErrorRate5xx:                  0.08,
+		ActiveInstances:               1,
+		CurrentConcurrencyPerInstance: 9.0,
+		MarketplaceWebhookLagMs:       700.0,
+	}
+	_, rep, res := agent.RunSingleTick(context.Background(), surge)
+	if !strings.HasPrefix(rep.WatchdogStatus, "SHADOW_READ_ONLY") || !strings.HasPrefix(res.Status, "SHADOW_OBSERVED") {
+		t.Fatalf("unexpected shadow status: rep=%q res=%q", rep.WatchdogStatus, res.Status)
+	}
+	if atomic.LoadInt32(&mutations) != 0 {
+		t.Fatalf("shadow mode must execute ZERO mutations, got %d", mutations)
+	}
+
+	// GET /shadow/latest returns 200 v2 ShadowDecision.
+	resp, err = http.Get(apiSrv.URL + "/shadow/latest")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /shadow/latest, got resp=%v err=%v", resp, err)
+	}
+	var latest engine.ShadowDecisionV2
+	if err := json.NewDecoder(resp.Body).Decode(&latest); err != nil {
+		t.Fatalf("decode /shadow/latest: %v", err)
+	}
+	_ = resp.Body.Close()
+	if latest.SchemaVersion != "v2" || latest.Counterfactual.Prevented503s <= 0 {
+		t.Fatalf("unexpected latest shadow decision: %+v", latest)
+	}
+
+	// GET /shadow/report returns 200 v2-shadow-report.
+	resp, err = http.Get(apiSrv.URL + "/shadow/report")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /shadow/report, got resp=%v err=%v", resp, err)
+	}
+	var shadowRep engine.ShadowReportV2
+	if err := json.NewDecoder(resp.Body).Decode(&shadowRep); err != nil {
+		t.Fatalf("decode /shadow/report: %v", err)
+	}
+	_ = resp.Body.Close()
+	if shadowRep.SchemaVersion != "v2-shadow-report" || shadowRep.DataProvenance != "AGENT_REPORT_API" || shadowRep.PilotMetadata.CustomerName != "Pilot D2C" {
+		t.Fatalf("unexpected shadow report: %+v", shadowRep)
+	}
+
+	// POST /admin/calendar/evaluate.
+	calBody := `{"baseline_rps":25,"now":"2026-11-20T11:50:00Z","events":[{"name":"Flash Drop","channel":"amazon","start_time":"2026-11-20T12:00:00Z","end_time":"2026-11-20T13:00:00Z","expected_multiplier":6,"lead_time_minutes":15}]}`
+	resp, err = http.Post(apiSrv.URL+"/admin/calendar/evaluate", "application/json", bytes.NewBufferString(calBody))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /admin/calendar/evaluate, got resp=%v err=%v", resp, err)
+	}
+	var prewarm engine.PreWarmRecommendation
+	if err := json.NewDecoder(resp.Body).Decode(&prewarm); err != nil {
+		t.Fatalf("decode prewarm: %v", err)
+	}
+	_ = resp.Body.Close()
+	if !prewarm.PreWarmActive || prewarm.RecommendedMinInstances <= 1 || prewarm.RecommendedMinInstances > 15 {
+		t.Fatalf("unexpected prewarm response: %+v", prewarm)
+	}
+
+	// POST /admin/runbook.
+	resp, err = http.Post(apiSrv.URL+"/admin/runbook", "application/json", bytes.NewBufferString(`{}`))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /admin/runbook, got resp=%v err=%v", resp, err)
+	}
+	var rb engine.IncidentRunbook
+	if err := json.NewDecoder(resp.Body).Decode(&rb); err != nil {
+		t.Fatalf("decode runbook: %v", err)
+	}
+	_ = resp.Body.Close()
+	if rb.SchemaVersion != "v2-runbook" || rb.Markdown == "" {
+		t.Fatalf("unexpected runbook response: %+v", rb)
+	}
+}

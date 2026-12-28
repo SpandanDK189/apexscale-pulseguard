@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"sync"
@@ -20,15 +21,18 @@ const (
 // ReasoningEngine translates per-second telemetry sliding windows into bounded
 // scaling directives and idempotent multi-channel inventory lock signals.
 type ReasoningEngine struct {
-	mu                            sync.Mutex
-	cooldownWindow                int
-	consecutiveLowTrafficSeconds  int
-	currentAllocatedInstances     int
-	activeInventoryLock           string
-	totalDecisionsMade            int
+	mu                           sync.Mutex
+	cooldownWindow               int
+	consecutiveLowTrafficSeconds int
+	currentAllocatedInstances    int
+	activeInventoryLock          string
+	totalDecisionsMade           int
+	forecaster                   *TrafficForecaster
+	llmReasoner                  LLMReasoner
+	strictLLMFailSafe            bool
 }
 
-// NewReasoningEngine returns a new ReasoningEngine with hysteresis cooldown.
+// NewReasoningEngine returns a new ReasoningEngine with hysteresis cooldown and a fast statistical forecaster.
 func NewReasoningEngine(cooldownWindow int) *ReasoningEngine {
 	if cooldownWindow <= 0 {
 		cooldownWindow = ScaleDownCooldownSeconds
@@ -36,7 +40,25 @@ func NewReasoningEngine(cooldownWindow int) *ReasoningEngine {
 	return &ReasoningEngine{
 		cooldownWindow:            cooldownWindow,
 		currentAllocatedInstances: scaler.HardMinInstances,
+		forecaster:                NewTrafficForecaster(DefaultTrafficForecasterConfig()),
 	}
+}
+
+// Forecaster returns the embedded sub-100ms statistical traffic slope forecaster.
+func (e *ReasoningEngine) Forecaster() *TrafficForecaster {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.forecaster
+}
+
+// SetLLMReasoner attaches an optional structured-output LLM reasoner (e.g. Vertex AI Gemini).
+// When strictFailSafe is true, LLM errors or timeouts return an error so the Watchdog trips
+// immediately to FAILSAFE_ENGAGED: Native Autoscaler Active.
+func (e *ReasoningEngine) SetLLMReasoner(reasoner LLMReasoner, strictFailSafe bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.llmReasoner = reasoner
+	e.strictLLMFailSafe = strictFailSafe
 }
 
 // SetCurrentAllocatedInstances overrides the engine's tracked instance allocation (used for sync/tests).
@@ -97,9 +119,50 @@ func truncateRunes(s string, maxRunes int) string {
 	return string(runes[:maxRunes])
 }
 
-// AnalyzeSecond evaluates one telemetry window, applies guardrails, and returns both
-// the strict AgentDecision (GEMINI.md Section 4.2) and the detailed AnalysisReport.
+// AnalyzeSecond evaluates one telemetry window deterministically (backward-compatible API).
 func (e *ReasoningEngine) AnalyzeSecond(w TelemetryWindow, execStart time.Time) (scaler.AgentDecision, AnalysisReport) {
+	dec, rep, _ := e.analyzeInternal(context.Background(), w, execStart, false)
+	return dec, rep
+}
+
+// AnalyzeSecondWithContext runs the sub-100ms statistical forecaster first, optionally correlates
+// with an attached Vertex AI Gemini LLMReasoner under ctx, enforces all hard guardrails, and
+// manages cooldown hysteresis and idempotent UUIDv4 inventory lock keys.
+func (e *ReasoningEngine) AnalyzeSecondWithContext(ctx context.Context, w TelemetryWindow, execStart time.Time) (scaler.AgentDecision, AnalysisReport, error) {
+	return e.analyzeInternal(ctx, w, execStart, true)
+}
+
+func (e *ReasoningEngine) analyzeInternal(ctx context.Context, w TelemetryWindow, execStart time.Time, allowLLM bool) (scaler.AgentDecision, AnalysisReport, error) {
+	// Snapshot LLM config and compute fast <100ms forecast without holding engine lock during network I/O.
+	e.mu.Lock()
+	reasoner := e.llmReasoner
+	strictFailSafe := e.strictLLMFailSafe
+	forecaster := e.forecaster
+	e.mu.Unlock()
+
+	var forecast ForecastResult
+	if forecaster != nil {
+		forecast = forecaster.Forecast(w)
+	}
+
+	var (
+		llmDecision  scaler.AgentDecision
+		usedLLM      bool
+		fallbackNote string
+	)
+	if allowLLM && reasoner != nil {
+		dec, err := reasoner.Evaluate(ctx, w, forecast)
+		if err != nil {
+			if strictFailSafe {
+				return scaler.AgentDecision{FailsafeActive: true}, AnalysisReport{}, err
+			}
+			fallbackNote = fmt.Sprintf(" [LLM fallback to deterministic forecaster: %s]", truncateRunes(err.Error(), 90))
+		} else {
+			llmDecision = SanitizeDecision(dec)
+			usedLLM = true
+		}
+	}
+
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -118,26 +181,41 @@ func (e *ReasoningEngine) AnalyzeSecond(w TelemetryWindow, execStart time.Time) 
 	surgeDetected := false
 	confidence := 0.0
 	predictedPeakRPS := w.CurrentRPS
+	targetInst := scaler.HardMinInstances
+	var llmReasoningPrefix string
 
-	if w.DeltaRPS >= 20.0 || w.LatencySlope >= 15.0 || w.CurrentConcurrencyPerInstance >= 7.0 || w.ErrorRate5xx > 0.01 {
-		surgeDetected = true
-		positiveDelta := math.Max(0.0, w.DeltaRPS)
-		predictedPeakRPS = w.CurrentRPS + (positiveDelta * 1.5)
-		confidence = math.Min(0.98, 0.85+(positiveDelta/200.0)+(w.LatencySlope/500.0))
-	} else if w.CurrentRPS >= 40.0 {
-		surgeDetected = true
-		predictedPeakRPS = w.CurrentRPS * 1.15
-		confidence = 0.90
+	if usedLLM {
+		surgeDetected = llmDecision.SurgeDetected
+		confidence = llmDecision.ConfidenceScore
+		predictedPeakRPS = llmDecision.PredictedPeakRPS
+		targetInst = scaler.ClampMinInstances(llmDecision.RecommendedMinInstances)
+		llmReasoningPrefix = llmDecision.Reasoning
 	} else {
-		surgeDetected = false
-		predictedPeakRPS = math.Max(5.0, w.CurrentRPS)
-		confidence = 0.95
+		if w.DeltaRPS >= 20.0 || w.LatencySlope >= 15.0 || w.CurrentConcurrencyPerInstance >= 7.0 || w.ErrorRate5xx > 0.01 {
+			surgeDetected = true
+			positiveDelta := math.Max(0.0, w.DeltaRPS)
+			predictedPeakRPS = w.CurrentRPS + (positiveDelta * 1.5)
+			if forecast.PredictedPeakRPS > predictedPeakRPS {
+				predictedPeakRPS = forecast.PredictedPeakRPS
+			}
+			confidence = math.Min(0.98, 0.85+(positiveDelta/200.0)+(w.LatencySlope/500.0))
+		} else if w.CurrentRPS >= 40.0 {
+			surgeDetected = true
+			predictedPeakRPS = w.CurrentRPS * 1.15
+			confidence = 0.90
+		} else if forecast.UpstreamLeadSignal && forecast.SurgeProbability >= 0.65 {
+			surgeDetected = true
+			predictedPeakRPS = forecast.PredictedPeakRPS
+			confidence = math.Max(0.86, math.Min(0.94, forecast.SurgeProbability))
+		} else {
+			surgeDetected = false
+			predictedPeakRPS = math.Max(5.0, w.CurrentRPS)
+			confidence = 0.95
+		}
+		targetInst = CalculateTargetInstances(predictedPeakRPS, surgeDetected)
 	}
 
-	// 2. Target instance calculation.
-	targetInst := CalculateTargetInstances(predictedPeakRPS, surgeDetected)
-
-	// 3. Scaling direction & cooldown hysteresis.
+	// 2. Scaling direction & cooldown hysteresis.
 	scalingAction := "HOLD"
 	instancesDelta := 0
 	actionRequired := false
@@ -148,18 +226,29 @@ func (e *ReasoningEngine) AnalyzeSecond(w TelemetryWindow, execStart time.Time) 
 		scalingAction = "SCALE_UP"
 		instancesDelta = targetInst - currentInst
 		actionRequired = confidence >= scaler.MinConfidenceThreshold
+		if usedLLM && !llmDecision.ActionRequired {
+			actionRequired = false
+		}
 		e.consecutiveLowTrafficSeconds = 0
 		if actionRequired {
 			e.currentAllocatedInstances = targetInst
-			reasoning = fmt.Sprintf(
-				"Surge detected (%s): Rapid acceleration (ΔRPS=%+.1f, latency slope=%+.1fms/s, concurrency=%.1f/inst). Proactively pre-warming Cloud Run +%d instances (allocating %d total).",
-				phase, w.DeltaRPS, w.LatencySlope, w.CurrentConcurrencyPerInstance, instancesDelta, targetInst,
-			)
+			if usedLLM && llmReasoningPrefix != "" {
+				reasoning = llmReasoningPrefix
+			} else {
+				reasoning = fmt.Sprintf(
+					"Surge detected (%s): Rapid acceleration (ΔRPS=%+.1f, latency slope=%+.1fms/s, concurrency=%.1f/inst). Proactively pre-warming Cloud Run +%d instances (allocating %d total).",
+					phase, w.DeltaRPS, w.LatencySlope, w.CurrentConcurrencyPerInstance, instancesDelta, targetInst,
+				)
+			}
 		} else {
-			reasoning = fmt.Sprintf(
-				"Surge velocity detected but confidence (%.2f) < %.2f. Holding.",
-				confidence, scaler.MinConfidenceThreshold,
-			)
+			if usedLLM && llmReasoningPrefix != "" {
+				reasoning = llmReasoningPrefix
+			} else {
+				reasoning = fmt.Sprintf(
+					"Surge velocity detected but confidence (%.2f) < %.2f. Holding.",
+					confidence, scaler.MinConfidenceThreshold,
+				)
+			}
 		}
 
 	case targetInst < currentInst:
@@ -188,8 +277,10 @@ func (e *ReasoningEngine) AnalyzeSecond(w TelemetryWindow, execStart time.Time) 
 			}
 			scalingAction = "SCALE_DOWN"
 			instancesDelta = -(currentInst - newAlloc)
-			actionRequired = true
-			e.currentAllocatedInstances = newAlloc
+			actionRequired = confidence >= scaler.MinConfidenceThreshold
+			if actionRequired {
+				e.currentAllocatedInstances = newAlloc
+			}
 			reasoning = fmt.Sprintf(
 				"Cooldown window satisfied (%ds of stable low traffic). Gracefully de-provisioning %d instances down to %d to eliminate idle compute waste.",
 				e.cooldownWindow, -instancesDelta, newAlloc,
@@ -201,30 +292,45 @@ func (e *ReasoningEngine) AnalyzeSecond(w TelemetryWindow, execStart time.Time) 
 		instancesDelta = 0
 		actionRequired = false
 		e.consecutiveLowTrafficSeconds = 0
-		reasoning = fmt.Sprintf("Allocation optimal at %d instances for %.1f RPS. No scaling action required.", currentInst, w.CurrentRPS)
+		if usedLLM && llmReasoningPrefix != "" {
+			reasoning = llmReasoningPrefix
+		} else {
+			reasoning = fmt.Sprintf("Allocation optimal at %d instances for %.1f RPS. No scaling action required.", currentInst, w.CurrentRPS)
+		}
 	}
 
-	// 4. Inventory guardrail check (telemetry-inventory-guard/SKILL.md).
+	if fallbackNote != "" {
+		reasoning += fallbackNote
+	}
+
+	// 3. Inventory guardrail check (telemetry-inventory-guard/SKILL.md).
 	lockExternalInventory := false
 	lockedChannels := []string{}
 	idempKey := ""
 
-	if w.MarketplaceWebhookLagMs > 500.0 || (w.DeltaRPS > 30.0 && surgeDetected) || w.ErrorRate5xx > 0.03 {
+	triggerDeterministicLock := w.MarketplaceWebhookLagMs > 500.0 || (w.DeltaRPS > 30.0 && surgeDetected) || w.ErrorRate5xx > 0.03
+	if triggerDeterministicLock || (usedLLM && llmDecision.LockExternalInventory) {
 		lockExternalInventory = true
-		lockedChannels = []string{"amazon", "flipkart"}
+		if usedLLM && len(llmDecision.LockChannels) > 0 {
+			lockedChannels = append([]string(nil), llmDecision.LockChannels...)
+		} else {
+			lockedChannels = []string{"amazon", "flipkart"}
+		}
 		if e.activeInventoryLock == "" {
 			e.activeInventoryLock = scaler.GenerateUUIDv4()
 		}
 		idempKey = e.activeInventoryLock
-		reasoning += fmt.Sprintf(
-			" | Safety Stock Guardrail: Webhook lag (%.1fms) or contention triggered idempotent stock lock on %v.",
-			w.MarketplaceWebhookLagMs, lockedChannels,
-		)
+		if !usedLLM {
+			reasoning += fmt.Sprintf(
+				" | Safety Stock Guardrail: Webhook lag (%.1fms) or contention triggered idempotent stock lock on %v.",
+				w.MarketplaceWebhookLagMs, lockedChannels,
+			)
+		}
 	} else if phase == "BASELINE" && e.activeInventoryLock != "" {
 		e.activeInventoryLock = ""
 	}
 
-	// Enforce hard [1, 15] clamp.
+	// Enforce hard [1, 15] clamp on final output.
 	finalMinInstances := scaler.ClampMinInstances(e.currentAllocatedInstances)
 	decisionLatencyMs := roundTo(float64(time.Since(execStart).Microseconds())/1000.0, 2)
 
@@ -233,7 +339,7 @@ func (e *ReasoningEngine) AnalyzeSecond(w TelemetryWindow, execStart time.Time) 
 		decisionChannels = []string{"amazon", "flipkart"}
 	}
 
-	decision := scaler.AgentDecision{
+	decision := SanitizeDecision(scaler.AgentDecision{
 		SurgeDetected:           surgeDetected,
 		ConfidenceScore:         roundTo(confidence, 2),
 		PredictedPeakRPS:        roundTo(predictedPeakRPS, 1),
@@ -243,7 +349,7 @@ func (e *ReasoningEngine) AnalyzeSecond(w TelemetryWindow, execStart time.Time) 
 		Reasoning:               truncateRunes(reasoning, 500),
 		ActionRequired:          actionRequired,
 		FailsafeActive:          false,
-	}
+	})
 
 	cooldownRemaining := 0
 	if targetInst < currentInst {
@@ -271,17 +377,17 @@ func (e *ReasoningEngine) AnalyzeSecond(w TelemetryWindow, execStart time.Time) 
 		TargetInstances:          finalMinInstances,
 		InstancesDelta:           instancesDelta,
 		ScalingAction:            scalingAction,
-		ConfidenceScore:          roundTo(confidence, 2),
-		PredictedPeakRPS:         roundTo(predictedPeakRPS, 1),
+		ConfidenceScore:          decision.ConfidenceScore,
+		PredictedPeakRPS:         decision.PredictedPeakRPS,
 		InventoryLockTriggered:   lockExternalInventory,
 		LockedChannels:           lockedChannels,
 		IdempotencyKey:           idempKey,
-		Reasoning:                reasoning,
+		Reasoning:                decision.Reasoning,
 		CooldownSecondsRemaining: cooldownRemaining,
 		DecisionLatencyMs:        decisionLatencyMs,
 		WatchdogStatus:           "PASS (within 2000ms SLA)",
 		GuardrailsPassed:         true,
 	}
 
-	return decision, report
+	return decision, report, nil
 }
