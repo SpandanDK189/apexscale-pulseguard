@@ -1,0 +1,37 @@
+# Minimal namespace-scoped RBAC for PulseGuard GKE Actuation Adapter (SP-10).
+# Grants ONLY get/patch on HorizontalPodAutoscalers and KEDA ScaledObjects — no cluster-admin.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pulseguard-agent-ksa
+  namespace: production
+  annotations:
+    # Replace PROJECT_ID with your GCP project ID for GKE Workload Identity binding:
+    iam.gke.io/gcp-service-account: pulseguard-agent-sa@PROJECT_ID.iam.gserviceaccount.com
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pulseguard-scaler-role
+  namespace: production
+rules:
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["keda.sh"]
+    resources: ["scaledobjects"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pulseguard-scaler-binding
+  namespace: production
+subjects:
+  - kind: ServiceAccount
+    name: pulseguard-agent-ksa
+    namespace: production
+roleRef:
+  kind: Role
+  name: pulseguard-scaler-role
+  apiGroup: rbac.authorization.k8s.io

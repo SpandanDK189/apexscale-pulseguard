@@ -4,7 +4,7 @@
   "role": "Backend, Telemetry, Cloud Runtime & Security",
   "branch": "dev-spandan",
   "id_prefix": "SP",
-  "last_updated": "2026-12-28T09:45:02Z",
+  "last_updated": "2026-12-28T09:54:23Z",
   "tasks": [
     {
       "id": "SP-01",
@@ -142,7 +142,7 @@
       "id": "SP-10",
       "phase": "Phase 3: Scale & Pilots",
       "title": "Add GKE actuation adapter (HPA / KEDA scaling) for enterprise Kubernetes pilots",
-      "status": "pending",
+      "status": "done",
       "priority": "P2",
       "target_weeks": "Months 3-6",
       "depends_on": [
@@ -152,8 +152,8 @@
       "blocker": "",
       "deliverable": "agent-core/scaler/ GKE adapter",
       "commit_ref": "",
-      "notes": "GCP-first expansion before AWS (ECS/EKS/Lambda) and Azure (Container Apps/AKS).",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Added pluggable scaler.Actuator interface, GKE actuation adapter (Kubernetes HPA v2 & KEDA ScaledObject merge-patch, in-cluster SA token provider, [1,15] min & <=30 max clamps, kill switch, SHA-256 audit log, 2000ms watchdog), -target gke CLI wiring, and minimal namespace-scoped RBAC manifest (infra/k8s/pulseguard-gke-rbac.yaml). Verified go vet, build, and tests across all 5 Go modules.",
+      "updated_at": "2026-12-28T09:54:23Z"
     },
     {
       "id": "SP-11",

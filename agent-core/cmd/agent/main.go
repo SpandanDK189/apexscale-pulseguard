@@ -28,9 +28,10 @@ type Agent struct {
 	telemetryURL     string
 	storeURL         string
 	cloudRunService  string
+	target           string
 	liveScale        bool
 	engine           *engine.ReasoningEngine
-	scaler           *scaler.CloudRunScaler
+	actuator         scaler.Actuator
 	watchdog         *scaler.Watchdog
 	killSwitch       *scaler.AtomicKillSwitch
 	auditLogger      scaler.AuditLogger
@@ -42,9 +43,15 @@ type Agent struct {
 type Config struct {
 	TelemetryURL    string
 	StoreURL        string
+	Target          string // "cloudrun" (default) | "gke"
 	CloudRunService string
 	GCPProject      string
 	GCPRegion       string
+	GKEBackend      string // "hpa" (default) | "keda"
+	K8sAPIServer    string
+	K8sNamespace    string
+	K8sTargetName   string
+	K8sMaxCeiling   int
 	DryRun          bool
 	LiveScale       bool
 	CloudRunBaseURL string
@@ -56,7 +63,8 @@ type Config struct {
 	HTTPClient      *http.Client
 }
 
-// NewAgent constructs an Agent wired to ReasoningEngine, CloudRunScaler, Watchdog, KillSwitch, and AuditLogger.
+// NewAgent constructs an Agent wired to ReasoningEngine, a pluggable Actuator (Cloud Run or GKE),
+// Watchdog, KillSwitch, and AuditLogger.
 func NewAgent(cfg Config) *Agent {
 	if cfg.TelemetryURL == "" {
 		cfg.TelemetryURL = "http://127.0.0.1:8080/telemetry/window"
@@ -69,6 +77,10 @@ func NewAgent(cfg Config) *Agent {
 	}
 	if cfg.GCPRegion == "" {
 		cfg.GCPRegion = "asia-south1"
+	}
+	target := strings.ToLower(strings.TrimSpace(cfg.Target))
+	if target != "gke" {
+		target = "cloudrun"
 	}
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
@@ -89,29 +101,57 @@ func NewAgent(cfg Config) *Agent {
 		dryRun = false
 	}
 
-	sc := scaler.NewCloudRunScaler(scaler.Config{
-		ProjectID:       cfg.GCPProject,
-		Region:          cfg.GCPRegion,
-		ServiceName:     cfg.CloudRunService,
-		DryRun:          dryRun,
-		LiveScale:       cfg.LiveScale,
-		CloudRunBaseURL: cfg.CloudRunBaseURL,
-		TokenProvider:   cfg.TokenProvider,
-		KillSwitch:      ks,
-		AuditLogger:     al,
-		MockStoreURL:    cfg.StoreURL,
-		Timeout:         scaler.HardWatchdogTimeout,
-		HTTPClient:      httpClient,
-	})
+	var actuator scaler.Actuator
+	activeTargetName := strings.TrimSpace(cfg.CloudRunService)
+	if target == "gke" {
+		k8sName := strings.TrimSpace(cfg.K8sTargetName)
+		if k8sName == "" {
+			k8sName = activeTargetName
+		}
+		activeTargetName = k8sName
+		actuator = scaler.NewGKEScaler(scaler.GKEConfig{
+			APIServer:          cfg.K8sAPIServer,
+			Namespace:          cfg.K8sNamespace,
+			TargetName:         k8sName,
+			Backend:            cfg.GKEBackend,
+			ProjectID:          cfg.GCPProject,
+			Region:             cfg.GCPRegion,
+			DryRun:             dryRun,
+			LiveScale:          cfg.LiveScale,
+			MaxReplicasCeiling: cfg.K8sMaxCeiling,
+			TokenProvider:      cfg.TokenProvider,
+			KillSwitch:         ks,
+			AuditLogger:        al,
+			MockStoreURL:       cfg.StoreURL,
+			Timeout:            scaler.HardWatchdogTimeout,
+			HTTPClient:         httpClient,
+		})
+	} else {
+		actuator = scaler.NewCloudRunScaler(scaler.Config{
+			ProjectID:       cfg.GCPProject,
+			Region:          cfg.GCPRegion,
+			ServiceName:     cfg.CloudRunService,
+			DryRun:          dryRun,
+			LiveScale:       cfg.LiveScale,
+			CloudRunBaseURL: cfg.CloudRunBaseURL,
+			TokenProvider:   cfg.TokenProvider,
+			KillSwitch:      ks,
+			AuditLogger:     al,
+			MockStoreURL:    cfg.StoreURL,
+			Timeout:         scaler.HardWatchdogTimeout,
+			HTTPClient:      httpClient,
+		})
+	}
 
 	return &Agent{
 		telemetryURL:     strings.TrimSpace(cfg.TelemetryURL),
 		storeURL:         strings.TrimRight(strings.TrimSpace(cfg.StoreURL), "/"),
-		cloudRunService:  strings.TrimSpace(cfg.CloudRunService),
+		cloudRunService:  activeTargetName,
+		target:           target,
 		liveScale:        cfg.LiveScale,
 		engine:           engine.NewReasoningEngine(engine.ScaleDownCooldownSeconds),
-		scaler:           sc,
-		watchdog:         scaler.NewWatchdog(sc),
+		actuator:         actuator,
+		watchdog:         scaler.NewWatchdog(actuator),
 		killSwitch:       ks,
 		auditLogger:      al,
 		httpClient:       httpClient,
@@ -439,6 +479,12 @@ func main() {
 	gcpProject := flag.String("gcp-project", defaultProject, "Target GCP project ID for Cloud Run Admin API v2")
 	gcpRegion := flag.String("gcp-region", envOrDefault("GCP_REGION", "asia-south1"), "Target GCP region for Cloud Run Admin API v2")
 	cloudRunService := flag.String("cloud-run-service", envOrDefault("CLOUD_RUN_SERVICE", "pulseguard-store"), "Target Cloud Run service name")
+	target := flag.String("target", envOrDefault("PULSEGUARD_TARGET", "cloudrun"), "Actuation target: cloudrun | gke")
+	gkeBackend := flag.String("gke-backend", envOrDefault("GKE_BACKEND", "hpa"), "GKE autoscaling backend: hpa | keda")
+	k8sAPIServer := flag.String("k8s-api-server", envOrDefault("KUBERNETES_API_SERVER", ""), "Kubernetes API server URL for -target gke")
+	k8sNamespace := flag.String("k8s-namespace", envOrDefault("KUBERNETES_NAMESPACE", "default"), "Kubernetes namespace for -target gke")
+	k8sTargetName := flag.String("k8s-target-name", envOrDefault("KUBERNETES_TARGET_NAME", ""), "HPA or KEDA ScaledObject name for -target gke")
+	k8sMaxCeiling := flag.Int("k8s-max-ceiling", 0, "Optional max replica ceiling for GKE (clamped <= 30)")
 	auditLogPath := flag.String("audit-log", envOrDefault("AUDIT_LOG_PATH", ""), "Optional JSONL path for immutable hash-chained scaling audit logs")
 	killSwitchFile := flag.String("kill-switch-file", envOrDefault("PULSEGUARD_KILL_SWITCH_FILE", ""), "Optional sentinel file path to trigger instant kill switch")
 	adminAddr := flag.String("admin-addr", envOrDefault("ADMIN_ADDR", ""), "Optional listen address for kill-switch & audit admin HTTP endpoints (e.g. :9090)")
@@ -452,9 +498,15 @@ func main() {
 	agent := NewAgent(Config{
 		TelemetryURL:    *telemetryURL,
 		StoreURL:        *storeURL,
+		Target:          *target,
 		CloudRunService: *cloudRunService,
 		GCPProject:      *gcpProject,
 		GCPRegion:       *gcpRegion,
+		GKEBackend:      *gkeBackend,
+		K8sAPIServer:    *k8sAPIServer,
+		K8sNamespace:    *k8sNamespace,
+		K8sTargetName:   *k8sTargetName,
+		K8sMaxCeiling:   *k8sMaxCeiling,
 		DryRun:          effectiveDryRun,
 		LiveScale:       *liveScale,
 		AuditLogPath:    *auditLogPath,

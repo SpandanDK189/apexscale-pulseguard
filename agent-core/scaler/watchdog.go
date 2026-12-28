@@ -13,15 +13,15 @@ const (
 
 // Watchdog wraps an arbitrary agent decision function in a strict 2000ms circuit breaker.
 type Watchdog struct {
-	timeout time.Duration
-	scaler  *CloudRunScaler
+	timeout  time.Duration
+	actuator Actuator
 }
 
 // NewWatchdog initializes the fail-safe watchdog with a hard 2000ms limit.
-func NewWatchdog(scaler *CloudRunScaler) *Watchdog {
+func NewWatchdog(actuator Actuator) *Watchdog {
 	return &Watchdog{
-		timeout: HardWatchdogTimeout,
-		scaler:  scaler,
+		timeout:  HardWatchdogTimeout,
+		actuator: actuator,
 	}
 }
 
@@ -50,13 +50,14 @@ func (w *Watchdog) ExecuteWithTimeout(
 	select {
 	case <-ctx.Done():
 		elapsed := time.Since(start).Milliseconds()
-		currentMin := w.scaler.CurrentMinInstances()
+		currentMin := w.actuator.CurrentMinInstances()
+		targetName := w.actuator.TargetServiceName()
 		log.Printf("[Watchdog] Circuit Breaker Tripped! Agent call exceeded %v (elapsed: %dms). Engaging native autoscaler.", w.timeout, elapsed)
 
 		return ScalingResult{
 			Timestamp:       time.Now().UTC(),
 			Status:          "FAILSAFE_ENGAGED: Native Autoscaler Active",
-			TargetService:   w.scaler.serviceName,
+			TargetService:   targetName,
 			MinInstances:    currentMin,
 			PreviousMin:     currentMin,
 			ExecutionMs:     elapsed,
@@ -67,12 +68,13 @@ func (w *Watchdog) ExecuteWithTimeout(
 	case res := <-doneCh:
 		elapsed := time.Since(start).Milliseconds()
 		if res.err != nil {
-			currentMin := w.scaler.CurrentMinInstances()
+			currentMin := w.actuator.CurrentMinInstances()
+			targetName := w.actuator.TargetServiceName()
 			log.Printf("[Watchdog] Agent call errored: %v. Engaging native autoscaler.", res.err)
 			return ScalingResult{
 				Timestamp:       time.Now().UTC(),
 				Status:          "FAILSAFE_ENGAGED: Native Autoscaler Active",
-				TargetService:   w.scaler.serviceName,
+				TargetService:   targetName,
 				MinInstances:    currentMin,
 				PreviousMin:     currentMin,
 				ExecutionMs:     elapsed,
@@ -82,6 +84,6 @@ func (w *Watchdog) ExecuteWithTimeout(
 		}
 
 		// Success within 2000ms: apply decision with deterministic guardrails under the remaining timeout context
-		return w.scaler.ApplyDecision(ctx, res.decision)
+		return w.actuator.ApplyDecision(ctx, res.decision)
 	}
 }

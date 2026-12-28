@@ -254,3 +254,63 @@ func TestAdminKillSwitchAndAuditEndpoints(t *testing.T) {
 		t.Fatalf("unexpected audit response: %+v", auditResp)
 	}
 }
+
+func TestRunSingleTickGKETargetHPAPatch(t *testing.T) {
+	var (
+		gotPath string
+		gotAuth string
+		gotMin  int
+	)
+	k8sSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		var body struct {
+			Spec struct {
+				MinReplicas int `json:"minReplicas"`
+			} `json:"spec"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		gotMin = body.Spec.MinReplicas
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer k8sSrv.Close()
+
+	agent := NewAgent(Config{
+		Target:        "gke",
+		GKEBackend:    "hpa",
+		K8sAPIServer:  k8sSrv.URL,
+		K8sNamespace:  "prod",
+		K8sTargetName: "checkout-hpa",
+		LiveScale:     true,
+		TokenProvider: staticToken{token: "gke-agent-tok", mode: "k8s_service_account"},
+	})
+
+	window := engine.TelemetryWindow{
+		Timestamp:                     time.Now().UTC().Format(time.RFC3339),
+		WindowSeconds:                 15,
+		CurrentRPS:                    60.0,
+		DeltaRPS:                      50.0,
+		P50LatencyMs:                  300.0,
+		P95LatencyMs:                  490.0,
+		LatencySlope:                  30.0,
+		ErrorRate5xx:                  0.02,
+		ActiveInstances:               1,
+		CurrentConcurrencyPerInstance: 8.5,
+		MarketplaceWebhookLagMs:       150.0,
+	}
+
+	dec, rep, res := agent.RunSingleTick(context.Background(), window)
+	if res.FailsafeEngaged || dec.FailsafeActive {
+		t.Fatalf("unexpected failsafe: res=%+v rep=%+v", res, rep)
+	}
+	wantPath := "/apis/autoscaling/v2/namespaces/prod/horizontalpodautoscalers/checkout-hpa"
+	if gotPath != wantPath {
+		t.Fatalf("expected path %s, got %s", wantPath, gotPath)
+	}
+	if gotAuth != "Bearer gke-agent-tok" {
+		t.Fatalf("expected Bearer gke-agent-tok, got %q", gotAuth)
+	}
+	if gotMin != agent.CurrentInstances() || gotMin <= 1 {
+		t.Fatalf("expected scaled minReplicas == currentInstances (%d), got %d", agent.CurrentInstances(), gotMin)
+	}
+}

@@ -138,6 +138,11 @@ func (s *CloudRunScaler) CurrentMinInstances() int {
 	return s.currentMin
 }
 
+// TargetServiceName returns the configured Cloud Run service name.
+func (s *CloudRunScaler) TargetServiceName() string {
+	return s.serviceName
+}
+
 // ClampMinInstances enforces non-negotiable instance limits (1 <= min <= 15).
 func ClampMinInstances(target int) int {
 	if target < HardMinInstances {
