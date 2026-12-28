@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -180,5 +181,76 @@ func TestRunSingleTickLiveScaleFailsafeKeepsInstances(t *testing.T) {
 	}
 	if agent.CurrentInstances() != 1 {
 		t.Fatalf("expected currentInstances to remain 1 on failsafe, got %d", agent.CurrentInstances())
+	}
+}
+
+func TestAdminKillSwitchAndAuditEndpoints(t *testing.T) {
+	agent := NewAgent(Config{
+		CloudRunService: "pulseguard-store",
+		DryRun:          true,
+	})
+	srv := httptest.NewServer(NewAdminHandler(agent.KillSwitch(), agent.AuditLogger()))
+	defer srv.Close()
+
+	// 1. Engage kill switch via admin endpoint
+	resp, err := http.Post(srv.URL+"/admin/kill-switch/engage", "application/json", bytes.NewBufferString(`{"reason":"emergency freeze"}`))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("engage failed: resp=%v err=%v", resp, err)
+	}
+	_ = resp.Body.Close()
+
+	// 2. Verify GET /admin/kill-switch reports engaged=true
+	resp, err = http.Get(srv.URL + "/admin/kill-switch")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("get kill-switch failed: resp=%v err=%v", resp, err)
+	}
+	var ksState struct {
+		Engaged bool   `json:"engaged"`
+		Reason  string `json:"reason"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&ksState)
+	_ = resp.Body.Close()
+	if !ksState.Engaged || ksState.Reason != "emergency freeze" {
+		t.Fatalf("unexpected kill-switch state: %+v", ksState)
+	}
+
+	// 3. Scaling tick must be halted while engaged
+	surge := engine.TelemetryWindow{
+		Timestamp:                     time.Now().UTC().Format(time.RFC3339),
+		WindowSeconds:                 15,
+		CurrentRPS:                    80.0,
+		DeltaRPS:                      60.0,
+		P50LatencyMs:                  300.0,
+		P95LatencyMs:                  500.0,
+		LatencySlope:                  35.0,
+		ErrorRate5xx:                  0.03,
+		ActiveInstances:               1,
+		CurrentConcurrencyPerInstance: 9.0,
+	}
+	_, rep, res := agent.RunSingleTick(context.Background(), surge)
+	if !res.FailsafeEngaged || !strings.HasPrefix(rep.WatchdogStatus, "KILL_SWITCH_ENGAGED") || agent.CurrentInstances() != 1 {
+		t.Fatalf("expected kill switch to halt scaling, got res=%+v rep=%+v inst=%d", res, rep, agent.CurrentInstances())
+	}
+
+	// 4. Disengage kill switch
+	resp, err = http.Post(srv.URL+"/admin/kill-switch/disengage", "application/json", nil)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("disengage failed: resp=%v err=%v", resp, err)
+	}
+	_ = resp.Body.Close()
+
+	// 5. Verify audit chain endpoint reports valid chain with recorded entry
+	resp, err = http.Get(srv.URL + "/admin/audit")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("get audit failed: resp=%v err=%v", resp, err)
+	}
+	var auditResp struct {
+		Count      int  `json:"count"`
+		ChainValid bool `json:"chain_valid"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&auditResp)
+	_ = resp.Body.Close()
+	if auditResp.Count < 1 || !auditResp.ChainValid {
+		t.Fatalf("unexpected audit response: %+v", auditResp)
 	}
 }

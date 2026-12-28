@@ -32,6 +32,8 @@ type CloudRunScaler struct {
 	liveScale       bool
 	cloudRunBaseURL string
 	tokenProvider   TokenProvider
+	killSwitch      KillSwitch
+	auditLogger     AuditLogger
 	httpClient      *http.Client
 	mu              sync.RWMutex
 	currentMin      int
@@ -47,6 +49,8 @@ type Config struct {
 	LiveScale       bool // Mandatory opt-in guard: must be true (with DryRun=false) to call Cloud Run Admin API v2.
 	CloudRunBaseURL string
 	TokenProvider   TokenProvider
+	KillSwitch      KillSwitch
+	AuditLogger     AuditLogger
 	MockStoreURL    string
 	Timeout         time.Duration
 	HTTPClient      *http.Client
@@ -67,6 +71,14 @@ func NewCloudRunScaler(cfg Config) *CloudRunScaler {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: cfg.Timeout}
 	}
+	ks := cfg.KillSwitch
+	if ks == nil {
+		ks = NewAtomicKillSwitchFromEnv()
+	}
+	al := cfg.AuditLogger
+	if al == nil {
+		al = NewImmutableAuditLogger("", 500)
+	}
 
 	return &CloudRunScaler{
 		projectID:       strings.TrimSpace(cfg.ProjectID),
@@ -76,9 +88,46 @@ func NewCloudRunScaler(cfg Config) *CloudRunScaler {
 		liveScale:       cfg.LiveScale,
 		cloudRunBaseURL: strings.TrimRight(cfg.CloudRunBaseURL, "/"),
 		tokenProvider:   cfg.TokenProvider,
+		killSwitch:      ks,
+		auditLogger:     al,
 		mockStoreURL:    strings.TrimRight(cfg.MockStoreURL, "/"),
 		currentMin:      1,
 		httpClient:      httpClient,
+	}
+}
+
+// KillSwitch returns the scaler's active kill switch.
+func (s *CloudRunScaler) KillSwitch() KillSwitch {
+	return s.killSwitch
+}
+
+// AuditLogger returns the scaler's immutable audit logger.
+func (s *CloudRunScaler) AuditLogger() AuditLogger {
+	return s.auditLogger
+}
+
+func (s *CloudRunScaler) recordAudit(action, status string, prevMin, targetMin int, confidence float64, failsafe bool, reasoning string) {
+	if s.auditLogger == nil {
+		return
+	}
+	mode := "dry_run"
+	if s.liveScale && !s.dryRun {
+		mode = "live"
+	}
+	if _, err := s.auditLogger.Record(AuditEvent{
+		TargetService:   s.serviceName,
+		ProjectID:       s.projectID,
+		Region:          s.region,
+		Mode:            mode,
+		Action:          action,
+		PreviousMin:     prevMin,
+		TargetMin:       targetMin,
+		ConfidenceScore: confidence,
+		Status:          status,
+		FailsafeEngaged: failsafe,
+		Reasoning:       reasoning,
+	}); err != nil {
+		log.Printf("[CloudRunScaler] Failed to write immutable audit event: %v", err)
 	}
 }
 
@@ -133,8 +182,28 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 	start := time.Now()
 	prevMin := s.CurrentMinInstances()
 
+	// 0. Guardrail: Instant Manual Kill Switch (highest priority)
+	if s.killSwitch != nil {
+		if engaged, reason := s.killSwitch.IsEngaged(); engaged {
+			status := "KILL_SWITCH_ENGAGED: Native Autoscaler Active"
+			s.recordAudit("KILL_SWITCH", status, prevMin, prevMin, decision.ConfidenceScore, true, reason)
+			return ScalingResult{
+				Timestamp:       time.Now().UTC(),
+				Status:          status,
+				TargetService:   s.serviceName,
+				MinInstances:    prevMin,
+				PreviousMin:     prevMin,
+				ExecutionMs:     time.Since(start).Milliseconds(),
+				Reasoning:       reason,
+				FailsafeEngaged: true,
+			}
+		}
+	}
+
 	// 1. Guardrail: Confidence Gate
 	if decision.ConfidenceScore < MinConfidenceThreshold {
+		reason := fmt.Sprintf("Confidence score %.2f is below non-negotiable threshold %.2f", decision.ConfidenceScore, MinConfidenceThreshold)
+		s.recordAudit("HOLD", "IGNORED_LOW_CONFIDENCE", prevMin, prevMin, decision.ConfidenceScore, false, reason)
 		return ScalingResult{
 			Timestamp:       time.Now().UTC(),
 			Status:          "IGNORED_LOW_CONFIDENCE",
@@ -142,13 +211,14 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 			MinInstances:    prevMin,
 			PreviousMin:     prevMin,
 			ExecutionMs:     time.Since(start).Milliseconds(),
-			Reasoning:       fmt.Sprintf("Confidence score %.2f is below non-negotiable threshold %.2f", decision.ConfidenceScore, MinConfidenceThreshold),
+			Reasoning:       reason,
 			FailsafeEngaged: false,
 		}
 	}
 
 	// 2. Guardrail: Action Required check
 	if !decision.ActionRequired {
+		s.recordAudit("HOLD", "NO_ACTION_REQUIRED", prevMin, prevMin, decision.ConfidenceScore, false, decision.Reasoning)
 		return ScalingResult{
 			Timestamp:       time.Now().UTC(),
 			Status:          "NO_ACTION_REQUIRED",
@@ -164,6 +234,13 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 	// 3. Guardrail: Clamp min_instances strictly between 1 and 15
 	targetInstances := ClampMinInstances(decision.RecommendedMinInstances)
 
+	action := "HOLD"
+	if targetInstances > prevMin {
+		action = "SCALE_UP"
+	} else if targetInstances < prevMin {
+		action = "SCALE_DOWN"
+	}
+
 	// 4. Optionally trigger multi-channel inventory lock
 	if decision.LockExternalInventory {
 		go s.triggerInventoryLock(decision)
@@ -178,6 +255,7 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 
 		log.Printf("[CloudRunScaler] [DRY RUN] Scaled %s: min_instances %d -> %d (liveScale=%v, Reason: %s)",
 			s.serviceName, prevMin, targetInstances, s.liveScale, decision.Reasoning)
+		s.recordAudit(action, "APPLIED", prevMin, targetInstances, decision.ConfidenceScore, false, decision.Reasoning)
 
 		return ScalingResult{
 			Timestamp:       time.Now().UTC(),
@@ -193,7 +271,9 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 
 	// Live Google Cloud Run Admin API v2 PATCH call
 	if err := s.patchCloudRunService(ctx, targetInstances); err != nil {
+		reason := fmt.Sprintf("Cloud Run Admin API error: %v", err)
 		log.Printf("[CloudRunScaler] Cloud Run API patch error: %v. Engaging native autoscaler.", err)
+		s.recordAudit(action, "FAILSAFE_ENGAGED: Native Autoscaler Active", prevMin, prevMin, decision.ConfidenceScore, true, reason)
 		return ScalingResult{
 			Timestamp:       time.Now().UTC(),
 			Status:          "FAILSAFE_ENGAGED: Native Autoscaler Active",
@@ -201,7 +281,7 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 			MinInstances:    prevMin,
 			PreviousMin:     prevMin,
 			ExecutionMs:     time.Since(start).Milliseconds(),
-			Reasoning:       fmt.Sprintf("Cloud Run Admin API error: %v", err),
+			Reasoning:       reason,
 			FailsafeEngaged: true,
 		}
 	}
@@ -209,6 +289,7 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 	s.mu.Lock()
 	s.currentMin = targetInstances
 	s.mu.Unlock()
+	s.recordAudit(action, "APPLIED", prevMin, targetInstances, decision.ConfidenceScore, false, decision.Reasoning)
 
 	return ScalingResult{
 		Timestamp:       time.Now().UTC(),

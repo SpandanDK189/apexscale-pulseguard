@@ -24,7 +24,9 @@ $apis = @(
     "run.googleapis.com",
     "bigquery.googleapis.com",
     "pubsub.googleapis.com",
-    "aiplatform.googleapis.com"
+    "aiplatform.googleapis.com",
+    "secretmanager.googleapis.com",
+    "logging.googleapis.com"
 )
 foreach ($api in $apis) {
     Write-Host "  -> Enabling $api..."

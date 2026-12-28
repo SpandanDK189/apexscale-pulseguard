@@ -4,7 +4,7 @@
   "role": "Backend, Telemetry, Cloud Runtime & Security",
   "branch": "dev-spandan",
   "id_prefix": "SP",
-  "last_updated": "2026-12-28T09:43:02Z",
+  "last_updated": "2026-12-28T09:45:02Z",
   "tasks": [
     {
       "id": "SP-01",
@@ -112,7 +112,7 @@
       "id": "SP-08",
       "phase": "Phase 2: Production Tech",
       "title": "Add production security basics: Secret Manager, audit logs, least-privilege IAM & kill switch",
-      "status": "pending",
+      "status": "done",
       "priority": "P1",
       "target_weeks": "Weeks 3-6",
       "depends_on": [
@@ -121,8 +121,8 @@
       "blocker": "",
       "deliverable": "Security hardening & immutable scaling audit log",
       "commit_ref": "",
-      "notes": "Include instant manual kill switch and SOC 2 readiness foundations.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Added 3-layer instant manual kill switch (atomic, env, sentinel file), SHA-256 hash-chained immutable scaling audit log (JSONL + Cloud Logging JSON + VerifyChain), keyless GCP Secret Manager v1 client with CRC32C Castagnoli integrity check, /admin/kill-switch & /admin/audit endpoints, least-privilege IAM role docs & script (infra/iam/), and enabled secretmanager/logging APIs in setup_gcp.ps1. Verified go vet, build, and tests across all 5 Go modules.",
+      "updated_at": "2026-12-28T09:45:02Z"
     },
     {
       "id": "SP-09",

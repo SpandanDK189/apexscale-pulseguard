@@ -32,6 +32,8 @@ type Agent struct {
 	engine           *engine.ReasoningEngine
 	scaler           *scaler.CloudRunScaler
 	watchdog         *scaler.Watchdog
+	killSwitch       *scaler.AtomicKillSwitch
+	auditLogger      scaler.AuditLogger
 	httpClient       *http.Client
 	currentInstances int
 }
@@ -47,10 +49,14 @@ type Config struct {
 	LiveScale       bool
 	CloudRunBaseURL string
 	TokenProvider   scaler.TokenProvider
+	KillSwitchFile  string
+	AuditLogPath    string
+	KillSwitch      *scaler.AtomicKillSwitch
+	AuditLogger     scaler.AuditLogger
 	HTTPClient      *http.Client
 }
 
-// NewAgent constructs an Agent wired to ReasoningEngine, CloudRunScaler, and Watchdog.
+// NewAgent constructs an Agent wired to ReasoningEngine, CloudRunScaler, Watchdog, KillSwitch, and AuditLogger.
 func NewAgent(cfg Config) *Agent {
 	if cfg.TelemetryURL == "" {
 		cfg.TelemetryURL = "http://127.0.0.1:8080/telemetry/window"
@@ -69,6 +75,15 @@ func NewAgent(cfg Config) *Agent {
 		httpClient = &http.Client{Timeout: 1500 * time.Millisecond}
 	}
 
+	ks := cfg.KillSwitch
+	if ks == nil {
+		ks = scaler.NewAtomicKillSwitch(cfg.KillSwitchFile)
+	}
+	al := cfg.AuditLogger
+	if al == nil {
+		al = scaler.NewImmutableAuditLogger(cfg.AuditLogPath, 500)
+	}
+
 	dryRun := cfg.DryRun
 	if cfg.LiveScale {
 		dryRun = false
@@ -82,6 +97,8 @@ func NewAgent(cfg Config) *Agent {
 		LiveScale:       cfg.LiveScale,
 		CloudRunBaseURL: cfg.CloudRunBaseURL,
 		TokenProvider:   cfg.TokenProvider,
+		KillSwitch:      ks,
+		AuditLogger:     al,
 		MockStoreURL:    cfg.StoreURL,
 		Timeout:         scaler.HardWatchdogTimeout,
 		HTTPClient:      httpClient,
@@ -95,9 +112,82 @@ func NewAgent(cfg Config) *Agent {
 		engine:           engine.NewReasoningEngine(engine.ScaleDownCooldownSeconds),
 		scaler:           sc,
 		watchdog:         scaler.NewWatchdog(sc),
+		killSwitch:       ks,
+		auditLogger:      al,
 		httpClient:       httpClient,
 		currentInstances: scaler.HardMinInstances,
 	}
+}
+
+// KillSwitch returns the agent's manual kill switch controller.
+func (a *Agent) KillSwitch() *scaler.AtomicKillSwitch {
+	return a.killSwitch
+}
+
+// AuditLogger returns the agent's immutable hash-chained audit logger.
+func (a *Agent) AuditLogger() scaler.AuditLogger {
+	return a.auditLogger
+}
+
+// NewAdminHandler exposes kill-switch and immutable audit-log verification endpoints.
+func NewAdminHandler(ks *scaler.AtomicKillSwitch, audit scaler.AuditLogger) http.Handler {
+	mux := http.NewServeMux()
+	writeJSON := func(w http.ResponseWriter, status int, payload interface{}) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(payload)
+	}
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "OK", "service": "pulseguard-agent"})
+	})
+
+	mux.HandleFunc("GET /admin/kill-switch", func(w http.ResponseWriter, _ *http.Request) {
+		engaged, reason := ks.IsEngaged()
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"engaged": engaged,
+			"reason":  reason,
+		})
+	})
+
+	mux.HandleFunc("POST /admin/kill-switch/engage", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Reason string `json:"reason"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		ks.Engage(body.Reason)
+		engaged, reason := ks.IsEngaged()
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"engaged": engaged,
+			"reason":  reason,
+		})
+	})
+
+	mux.HandleFunc("POST /admin/kill-switch/disengage", func(w http.ResponseWriter, _ *http.Request) {
+		ks.Disengage()
+		engaged, reason := ks.IsEngaged()
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"engaged": engaged,
+			"reason":  reason,
+		})
+	})
+
+	mux.HandleFunc("GET /admin/audit", func(w http.ResponseWriter, _ *http.Request) {
+		entries := audit.Entries()
+		chainErr := audit.VerifyChain()
+		errMsg := ""
+		if chainErr != nil {
+			errMsg = chainErr.Error()
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"count":       len(entries),
+			"chain_valid": chainErr == nil,
+			"chain_error": errMsg,
+			"entries":     entries,
+		})
+	})
+
+	return mux
 }
 
 // CurrentInstances returns the agent's tracked active instance count.
@@ -349,6 +439,9 @@ func main() {
 	gcpProject := flag.String("gcp-project", defaultProject, "Target GCP project ID for Cloud Run Admin API v2")
 	gcpRegion := flag.String("gcp-region", envOrDefault("GCP_REGION", "asia-south1"), "Target GCP region for Cloud Run Admin API v2")
 	cloudRunService := flag.String("cloud-run-service", envOrDefault("CLOUD_RUN_SERVICE", "pulseguard-store"), "Target Cloud Run service name")
+	auditLogPath := flag.String("audit-log", envOrDefault("AUDIT_LOG_PATH", ""), "Optional JSONL path for immutable hash-chained scaling audit logs")
+	killSwitchFile := flag.String("kill-switch-file", envOrDefault("PULSEGUARD_KILL_SWITCH_FILE", ""), "Optional sentinel file path to trigger instant kill switch")
+	adminAddr := flag.String("admin-addr", envOrDefault("ADMIN_ADDR", ""), "Optional listen address for kill-switch & audit admin HTTP endpoints (e.g. :9090)")
 	flag.Parse()
 
 	effectiveDryRun := *dryRun
@@ -364,7 +457,23 @@ func main() {
 		GCPRegion:       *gcpRegion,
 		DryRun:          effectiveDryRun,
 		LiveScale:       *liveScale,
+		AuditLogPath:    *auditLogPath,
+		KillSwitchFile:  *killSwitchFile,
 	})
+
+	if strings.TrimSpace(*adminAddr) != "" {
+		adminSrv := &http.Server{
+			Addr:              strings.TrimSpace(*adminAddr),
+			Handler:           NewAdminHandler(agent.KillSwitch(), agent.AuditLogger()),
+			ReadHeaderTimeout: 5 * time.Second,
+		}
+		go func() {
+			fmt.Printf("[PulseGuard] Admin endpoints listening on %s (/admin/kill-switch, /admin/audit)\n", adminSrv.Addr)
+			if err := adminSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				fmt.Fprintf(os.Stderr, "[PulseGuard] Admin server error: %v\n", err)
+			}
+		}()
+	}
 
 	ctx := context.Background()
 	if strings.EqualFold(*mode, "live") {

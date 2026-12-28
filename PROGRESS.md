@@ -3,14 +3,14 @@
 
 # PulseGuard — Live Team Progress Board
 
-> **Last Synced (UTC):** `2026-12-28T09:43:02Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
+> **Last Synced (UTC):** `2026-12-28T09:45:02Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
 > **Conflict-Free Rule:** Each developer's agent edits **only** their own file (`tracking/spandan.json`, `tracking/mayur.json`, or `tracking/santosh.json`) and regenerates this board with `tracker.py sync`.
 
 ---
 
 ## Overall Progress
 
-**`████████████░░░░░░░░` 58%** (19 / 33 tasks done) — 🔄 0 In Progress | ⏳ 14 Pending | 🚫 0 Blocked
+**`████████████░░░░░░░░` 61%** (20 / 33 tasks done) — 🔄 0 In Progress | ⏳ 13 Pending | 🚫 0 Blocked
 
 ---
 
@@ -18,7 +18,7 @@
 
 | Developer | Role | Branch | Done | In Progress | Blocked | Pending | Progress | Last Updated (UTC) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 8 | 0 | 0 | 3 | `███████░░░` 73% | `2026-12-28T09:43:02Z` |
+| **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 9 | 0 | 0 | 2 | `████████░░` 82% | `2026-12-28T09:45:02Z` |
 | **Mayur** | Agentic Core, AI/ML Forecaster & Skills | `dev-mayur` | 2 | 0 | 0 | 6 | `██░░░░░░░░` 25% | `2026-12-24T07:00:00Z` |
 | **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 8 | 0 | 0 | 0 | `██████████` 100% | `2026-12-28T06:51:02Z` |
 | **Team (Shared)** | Shared Validation, Pilots, GTM & Company Setup | `main` | 1 | 0 | 0 | 5 | `██░░░░░░░░` 17% | `2026-12-24T07:00:00Z` |
@@ -44,7 +44,7 @@ _No tasks are currently `in_progress` or `blocked`. Run `tracker.py next` to pic
 | `SP-05` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 1-2 | Replace static gcp-key.json auth with GCP Workload Identity / ADC | Zero-key auth in telemetry-interceptor/ & agent-core/ | `SP-03` | — | Replaced hardcoded gcp-key.json lookup with keyless-first Workload Identity/ADC providers in telemetry-interceptor/interceptor/gcp_auth.go, agent-core/scaler/gcp_auth.go, and agent-core/gcp_auth.py. Fixed BigQueryStreamer graceful Stop flush context. Verified via Go and Python unit tests. |
 | `SP-06` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 1-2 | Implement live Cloud Run Admin API v2 projects.locations.services.patch behind --live-scale flag | Guarded live scaler patching min_instances end-to-end | `SP-05` | — | Implemented authenticated Cloud Run Admin API v2 PATCH behind explicit --live-scale guard (default false) in agent-core/scaler/scaler.go and agent-core/cloud_run_scaler.py + agent_loop.py. Added thread-safe CurrentMinInstances(), RFC 4122 UUIDv4 lock keys, and failsafe fallback on auth/API errors. Verified via Go and Python tests. |
 | `SP-07` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 3-6 | Build non-proxy telemetry ingestion adapters (OTel, Cloud Monitoring, LB logs, Prometheus) | telemetry-interceptor/adapters/ | — | — | Built zero-dep Go non-proxy telemetry ingestion adapters in telemetry-interceptor/adapters/ (OTLP traces & metrics, Pub/Sub/Cloud Logging/NDJSON LB logs, stateful Prometheus push/pull scraper, Cloud Monitoring v3 push/ADC poller) wired into main.go with /ingest/* endpoints and /ingest/status. Added agent-core/README.md Go migration notice for Mayur. Verified go vet and go test across all 5 Go modules. |
-| `SP-08` | ⏳ Pending | `P1` | Phase 2: Production Tech | Weeks 3-6 | Add production security basics: Secret Manager, audit logs, least-privilege IAM & kill switch | Security hardening & immutable scaling audit log | `SP-06` | — | Include instant manual kill switch and SOC 2 readiness foundations. |
+| `SP-08` | ✅ Done | `P1` | Phase 2: Production Tech | Weeks 3-6 | Add production security basics: Secret Manager, audit logs, least-privilege IAM & kill switch | Security hardening & immutable scaling audit log | `SP-06` | — | Added 3-layer instant manual kill switch (atomic, env, sentinel file), SHA-256 hash-chained immutable scaling audit log (JSONL + Cloud Logging JSON + VerifyChain), keyless GCP Secret Manager v1 client with CRC32C Castagnoli integrity check, /admin/kill-switch & /admin/audit endpoints, least-privilege IAM role docs & script (infra/iam/), and enabled secretmanager/logging APIs in setup_gcp.ps1. Verified go vet, build, and tests across all 5 Go modules. |
 | `SP-09` | ✅ Done | `P1` | Phase 2: Production Tech | Weeks 5-8 | Set up full CI/CD test suite in GitHub Actions (Go, Python, React, container scan) | .github/workflows/ci.yml | — | — | Added .github/workflows/ci.yml covering all 5 Go modules (vet, race test, build, govulncheck), React dashboard (node --test + vite build), Docker build + Trivy scan, tracker validate, and tracked-secret guard. Verified locally: 5/5 Go modules, 13/13 web tests, vite build, 0 tracked secrets. |
 | `SP-10` | ⏳ Pending | `P2` | Phase 3: Scale & Pilots | Months 3-6 | Add GKE actuation adapter (HPA / KEDA scaling) for enterprise Kubernetes pilots | agent-core/scaler/ GKE adapter | `SP-06`, `SP-07` | — | GCP-first expansion before AWS (ECS/EKS/Lambda) and Azure (Container Apps/AKS). |
 | `SP-11` | ✅ Done | `P0` | Phase 0: Baseline & Hygiene | Weeks 1-2 | Migrate remaining Python runtime services (agent-core, load-simulator, demo-dashboard server) to Go | Go agent-core, Go load-simulator (simulate + trace-replay), Go demo-dashboard SPA server | — | — | Migrated agent-core/, load-simulator/ (simulate + trace-replay), and demo-dashboard/ SPA server to zero-dependency Go 1.22. Deleted replaced Python runtime files (only .agents/skills/*.py scripts remain). Updated Dockerfiles, docker-compose.yml (removed static gcp-key.json mounts, mapped 3000:8080), and run_local_demo.ps1. Verified go vet, go test -v, and smoke tests pass across all 5 Go modules. |
