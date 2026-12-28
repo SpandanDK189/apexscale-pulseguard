@@ -121,3 +121,13 @@ All agents working in this repository **must** keep roadmap progress continuousl
   4. **Strict Ownership:** Only edit your own `tracking/<dev>.json` (or `tracking/team.json` for shared `TM-*` tasks). Never edit another developer's JSON file.
   5. **Commit & Push Together:** Run `tracker.py validate`, stage `tracking/<dev>.json` + `PROGRESS.md` in the same commit, and format every commit message as `<Developer>|<TaskID>| <Title>` using `.agents/skills/git-commit-push-format/SKILL.md` before pushing to your remote branch.
   6. **Conflict Recovery:** If `PROGRESS.md` conflicts during a merge/rebase, run `tracker.py sync` and stage `PROGRESS.md`.
+
+---
+
+## 7. Mandatory Pre-Work Git Sync Protocol
+
+Before beginning analysis, planning, or coding on **any** prompt, all agents **must** follow `.agents/skills/git-sync-workflow/SKILL.md`:
+
+1. **Save & Push Local Branch First:** Confirm the active branch is `dev-spandan` / `dev-mayur` / `dev-santosh`, commit any uncommitted non-secret changes (never `gcp-key.json`, `.env`, `.gocache/`, or `.exe` binaries) using `<Developer>|<TaskID>| <Title>`, and push to `origin/<your-branch>`.
+2. **Pull Latest `origin/staging`:** Run `git fetch origin --prune` and `git pull origin staging`. Resolve `PROGRESS.md`-only conflicts with `tracker.py sync`; stop and report any code conflicts before editing.
+3. **Analyze Then Develop:** Review incoming commits (`git log -n 5 --oneline --stat`) and `tracker.py next` to account for teammate changes (such as language migrations or new contracts) before starting implementation.
