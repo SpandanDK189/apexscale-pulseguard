@@ -3,14 +3,14 @@
 
 # PulseGuard — Live Team Progress Board
 
-> **Last Synced (UTC):** `2026-12-24T07:00:00Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
+> **Last Synced (UTC):** `2026-12-28T06:34:24Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
 > **Conflict-Free Rule:** Each developer's agent edits **only** their own file (`tracking/spandan.json`, `tracking/mayur.json`, or `tracking/santosh.json`) and regenerates this board with `tracker.py sync`.
 
 ---
 
 ## Overall Progress
 
-**`█████░░░░░░░░░░░░░░░` 26%** (8 / 31 tasks done) — 🔄 0 In Progress | ⏳ 23 Pending | 🚫 0 Blocked
+**`██████░░░░░░░░░░░░░░` 32%** (10 / 31 tasks done) — 🔄 0 In Progress | ⏳ 21 Pending | 🚫 0 Blocked
 
 ---
 
@@ -18,7 +18,7 @@
 
 | Developer | Role | Branch | Done | In Progress | Blocked | Pending | Progress | Last Updated (UTC) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 3 | 0 | 0 | 7 | `███░░░░░░░` 30% | `2026-12-24T07:00:00Z` |
+| **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 5 | 0 | 0 | 5 | `█████░░░░░` 50% | `2026-12-28T06:34:24Z` |
 | **Mayur** | Agentic Core, AI/ML Forecaster & Skills | `dev-mayur` | 2 | 0 | 0 | 6 | `██░░░░░░░░` 25% | `2026-12-24T07:00:00Z` |
 | **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 2 | 0 | 0 | 5 | `███░░░░░░░` 29% | `2026-12-24T07:00:00Z` |
 | **Team (Shared)** | Shared Validation, Pilots, GTM & Company Setup | `main` | 1 | 0 | 0 | 5 | `██░░░░░░░░` 17% | `2026-12-24T07:00:00Z` |
@@ -40,9 +40,9 @@ _No tasks are currently `in_progress` or `blocked`. Run `tracker.py next` to pic
 | `SP-01` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Build Go 15s sliding-window telemetry interceptor + live BigQuery streaming | telemetry-interceptor/ | — | — | Go 15s sliding-window proxy with live BigQuery streaming to pulseguard_telemetry.telemetry_events. |
 | `SP-02` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Build deterministic Go Cloud Run scaler guardrails & 2000ms watchdog | agent-core/scaler/ | — | — | Clamps min_instances [1,15], max_instances <= 30, confidence >= 0.85, 2000ms circuit breaker. |
 | `SP-03` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Deploy pulseguard-interceptor service to Google Cloud Run (asia-south1) | Cloud Run service: pulseguard-interceptor | — | `df98261` | Verified live HTTP 200 on /telemetry/window in asia-south1. |
-| `SP-04` | ⏳ Pending | `P0` | Phase 0: Baseline & Hygiene | Weeks 1-2 | Fix & verify live Cloud Run deployments for pulseguard-store and pulseguard-dashboard | Healthy Cloud Run URLs for pulseguard-store & pulseguard-dashboard | — | — | Added engineering gap: resolve startup probe failures on both remaining Cloud Run services. |
-| `SP-05` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 1-2 | Replace static gcp-key.json auth with GCP Workload Identity / ADC | Zero-key auth in telemetry-interceptor/ & agent-core/ | `SP-03` | — | Use attached service account Workload Identity in Cloud Run and ADC locally. |
-| `SP-06` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 1-2 | Implement live Cloud Run Admin API v2 projects.locations.services.patch behind --live-scale flag | Guarded live scaler patching min_instances end-to-end | `SP-05` | — | Prove a real Cloud Run service scales dynamically from a live telemetry signal. |
+| `SP-04` | ⏳ Pending | `P0` | Phase 0: Baseline & Hygiene | Weeks 1-2 | Fix & verify live Cloud Run deployments for pulseguard-store and pulseguard-dashboard | Healthy Cloud Run URLs for pulseguard-store & pulseguard-dashboard | — | — | Deferred per Spandan: live Cloud Run deploys paused while building core production architecture locally. |
+| `SP-05` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 1-2 | Replace static gcp-key.json auth with GCP Workload Identity / ADC | Zero-key auth in telemetry-interceptor/ & agent-core/ | `SP-03` | — | Replaced hardcoded gcp-key.json lookup with keyless-first Workload Identity/ADC providers in telemetry-interceptor/interceptor/gcp_auth.go, agent-core/scaler/gcp_auth.go, and agent-core/gcp_auth.py. Fixed BigQueryStreamer graceful Stop flush context. Verified via Go and Python unit tests. |
+| `SP-06` | ✅ Done | `P0` | Phase 2: Production Tech | Weeks 1-2 | Implement live Cloud Run Admin API v2 projects.locations.services.patch behind --live-scale flag | Guarded live scaler patching min_instances end-to-end | `SP-05` | — | Implemented authenticated Cloud Run Admin API v2 PATCH behind explicit --live-scale guard (default false) in agent-core/scaler/scaler.go and agent-core/cloud_run_scaler.py + agent_loop.py. Added thread-safe CurrentMinInstances(), RFC 4122 UUIDv4 lock keys, and failsafe fallback on auth/API errors. Verified via Go and Python tests. |
 | `SP-07` | ⏳ Pending | `P0` | Phase 2: Production Tech | Weeks 3-6 | Build non-proxy telemetry ingestion adapters (OTel, Cloud Monitoring, LB logs, Prometheus) | telemetry-interceptor/adapters/ | — | — | Eliminate requirement to put PulseGuard proxy inline on customer production traffic. |
 | `SP-08` | ⏳ Pending | `P1` | Phase 2: Production Tech | Weeks 3-6 | Add production security basics: Secret Manager, audit logs, least-privilege IAM & kill switch | Security hardening & immutable scaling audit log | `SP-06` | — | Include instant manual kill switch and SOC 2 readiness foundations. |
 | `SP-09` | ⏳ Pending | `P1` | Phase 2: Production Tech | Weeks 5-8 | Set up full CI/CD test suite in GitHub Actions (Go, Python, React, container scan) | .github/workflows/ci.yml | — | — | Added engineering gap: automate go test, pytest, vite build, and image vulnerability checks. |

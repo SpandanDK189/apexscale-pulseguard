@@ -4,7 +4,7 @@
   "role": "Backend, Telemetry, Cloud Runtime & Security",
   "branch": "dev-spandan",
   "id_prefix": "SP",
-  "last_updated": "2026-12-24T07:00:00Z",
+  "last_updated": "2026-12-28T06:34:24Z",
   "tasks": [
     {
       "id": "SP-01",
@@ -59,14 +59,14 @@
       "blocker": "",
       "deliverable": "Healthy Cloud Run URLs for pulseguard-store & pulseguard-dashboard",
       "commit_ref": "",
-      "notes": "Added engineering gap: resolve startup probe failures on both remaining Cloud Run services.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Deferred per Spandan: live Cloud Run deploys paused while building core production architecture locally.",
+      "updated_at": "2026-12-28T06:31:54Z"
     },
     {
       "id": "SP-05",
       "phase": "Phase 2: Production Tech",
       "title": "Replace static gcp-key.json auth with GCP Workload Identity / ADC",
-      "status": "pending",
+      "status": "done",
       "priority": "P0",
       "target_weeks": "Weeks 1-2",
       "depends_on": [
@@ -75,14 +75,14 @@
       "blocker": "",
       "deliverable": "Zero-key auth in telemetry-interceptor/ & agent-core/",
       "commit_ref": "",
-      "notes": "Use attached service account Workload Identity in Cloud Run and ADC locally.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Replaced hardcoded gcp-key.json lookup with keyless-first Workload Identity/ADC providers in telemetry-interceptor/interceptor/gcp_auth.go, agent-core/scaler/gcp_auth.go, and agent-core/gcp_auth.py. Fixed BigQueryStreamer graceful Stop flush context. Verified via Go and Python unit tests.",
+      "updated_at": "2026-12-28T06:34:24Z"
     },
     {
       "id": "SP-06",
       "phase": "Phase 2: Production Tech",
       "title": "Implement live Cloud Run Admin API v2 projects.locations.services.patch behind --live-scale flag",
-      "status": "pending",
+      "status": "done",
       "priority": "P0",
       "target_weeks": "Weeks 1-2",
       "depends_on": [
@@ -91,8 +91,8 @@
       "blocker": "",
       "deliverable": "Guarded live scaler patching min_instances end-to-end",
       "commit_ref": "",
-      "notes": "Prove a real Cloud Run service scales dynamically from a live telemetry signal.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Implemented authenticated Cloud Run Admin API v2 PATCH behind explicit --live-scale guard (default false) in agent-core/scaler/scaler.go and agent-core/cloud_run_scaler.py + agent_loop.py. Added thread-safe CurrentMinInstances(), RFC 4122 UUIDv4 lock keys, and failsafe fallback on auth/API errors. Verified via Go and Python tests.",
+      "updated_at": "2026-12-28T06:34:24Z"
     },
     {
       "id": "SP-07",

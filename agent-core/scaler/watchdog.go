@@ -49,16 +49,16 @@ func (w *Watchdog) ExecuteWithTimeout(
 
 	select {
 	case <-ctx.Done():
-		// Hard timeout (2000ms) exceeded: circuit breaker trips immediately
 		elapsed := time.Since(start).Milliseconds()
+		currentMin := w.scaler.CurrentMinInstances()
 		log.Printf("[Watchdog] Circuit Breaker Tripped! Agent call exceeded %v (elapsed: %dms). Engaging native autoscaler.", w.timeout, elapsed)
 
 		return ScalingResult{
 			Timestamp:       time.Now().UTC(),
 			Status:          "FAILSAFE_ENGAGED: Native Autoscaler Active",
 			TargetService:   w.scaler.serviceName,
-			MinInstances:    w.scaler.currentMin,
-			PreviousMin:     w.scaler.currentMin,
+			MinInstances:    currentMin,
+			PreviousMin:     currentMin,
 			ExecutionMs:     elapsed,
 			Reasoning:       fmt.Sprintf("Agent decision exceeded hard 2000ms timeout (%dms elapsed). Control reverted to native reactive autoscaler.", elapsed),
 			FailsafeEngaged: true,
@@ -67,20 +67,21 @@ func (w *Watchdog) ExecuteWithTimeout(
 	case res := <-doneCh:
 		elapsed := time.Since(start).Milliseconds()
 		if res.err != nil {
+			currentMin := w.scaler.CurrentMinInstances()
 			log.Printf("[Watchdog] Agent call errored: %v. Engaging native autoscaler.", res.err)
 			return ScalingResult{
 				Timestamp:       time.Now().UTC(),
 				Status:          "FAILSAFE_ENGAGED: Native Autoscaler Active",
 				TargetService:   w.scaler.serviceName,
-				MinInstances:    w.scaler.currentMin,
-				PreviousMin:     w.scaler.currentMin,
+				MinInstances:    currentMin,
+				PreviousMin:     currentMin,
 				ExecutionMs:     elapsed,
 				Reasoning:       fmt.Sprintf("Agent call failed with error: %v. Control reverted to native reactive autoscaler.", res.err),
 				FailsafeEngaged: true,
 			}
 		}
 
-		// Success within 2000ms: apply decision with deterministic guardrails
-		return w.scaler.ApplyDecision(parentCtx, res.decision)
+		// Success within 2000ms: apply decision with deterministic guardrails under the remaining timeout context
+		return w.scaler.ApplyDecision(ctx, res.decision)
 	}
 }

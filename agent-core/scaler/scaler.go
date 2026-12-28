@@ -3,11 +3,14 @@ package scaler
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,6 +20,7 @@ const (
 	HardMaxInstances       = 15
 	HardCeilingMaxInstance = 30
 	MinConfidenceThreshold = 0.85
+	defaultCloudRunBaseURL = "https://run.googleapis.com"
 )
 
 // CloudRunScaler handles scaling mutations with deterministic guardrails.
@@ -25,6 +29,9 @@ type CloudRunScaler struct {
 	region          string
 	serviceName     string
 	dryRun          bool
+	liveScale       bool
+	cloudRunBaseURL string
+	tokenProvider   TokenProvider
 	httpClient      *http.Client
 	mu              sync.RWMutex
 	currentMin      int
@@ -33,12 +40,16 @@ type CloudRunScaler struct {
 
 // Config configures the CloudRunScaler.
 type Config struct {
-	ProjectID    string
-	Region       string
-	ServiceName  string
-	DryRun       bool
-	MockStoreURL string
-	Timeout      time.Duration
+	ProjectID       string
+	Region          string
+	ServiceName     string
+	DryRun          bool
+	LiveScale       bool // Mandatory opt-in guard: must be true (with DryRun=false) to call Cloud Run Admin API v2.
+	CloudRunBaseURL string
+	TokenProvider   TokenProvider
+	MockStoreURL    string
+	Timeout         time.Duration
+	HTTPClient      *http.Client
 }
 
 // NewCloudRunScaler returns a new instance of the scaler.
@@ -49,18 +60,33 @@ func NewCloudRunScaler(cfg Config) *CloudRunScaler {
 	if cfg.MockStoreURL == "" {
 		cfg.MockStoreURL = "http://localhost:8000"
 	}
+	if cfg.CloudRunBaseURL == "" {
+		cfg.CloudRunBaseURL = defaultCloudRunBaseURL
+	}
+	httpClient := cfg.HTTPClient
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: cfg.Timeout}
+	}
 
 	return &CloudRunScaler{
-		projectID:    cfg.ProjectID,
-		region:       cfg.Region,
-		serviceName:  cfg.ServiceName,
-		dryRun:       cfg.DryRun,
-		mockStoreURL: cfg.MockStoreURL,
-		currentMin:   1,
-		httpClient: &http.Client{
-			Timeout: cfg.Timeout,
-		},
+		projectID:       strings.TrimSpace(cfg.ProjectID),
+		region:          strings.TrimSpace(cfg.Region),
+		serviceName:     strings.TrimSpace(cfg.ServiceName),
+		dryRun:          cfg.DryRun,
+		liveScale:       cfg.LiveScale,
+		cloudRunBaseURL: strings.TrimRight(cfg.CloudRunBaseURL, "/"),
+		tokenProvider:   cfg.TokenProvider,
+		mockStoreURL:    strings.TrimRight(cfg.MockStoreURL, "/"),
+		currentMin:      1,
+		httpClient:      httpClient,
 	}
+}
+
+// CurrentMinInstances returns the currently tracked min_instances allocation thread-safely.
+func (s *CloudRunScaler) CurrentMinInstances() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.currentMin
 }
 
 // ClampMinInstances enforces non-negotiable instance limits (1 <= min <= 15).
@@ -74,12 +100,34 @@ func ClampMinInstances(target int) int {
 	return target
 }
 
+// generateUUIDv4 returns an RFC 4122 version 4 UUID using crypto/rand.
+func generateUUIDv4() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("00000000-0000-4000-8000-%012x", time.Now().UnixNano()&0xffffffffffff)
+	}
+	b[6] = (b[6] & 0x0f) | 0x40 // Version 4
+	b[8] = (b[8] & 0x3f) | 0x80 // Variant RFC 4122
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
+		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func (s *CloudRunScaler) getOrInitTokenProvider(ctx context.Context) TokenProvider {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tokenProvider == nil {
+		s.tokenProvider = NewADCTokenProvider(ctx, ADCConfig{
+			Scope:     defaultCloudPlatformScope,
+			ProjectID: s.projectID,
+		})
+	}
+	return s.tokenProvider
+}
+
 // ApplyDecision applies the agent decision with all guardrails and bounds checks.
 func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecision) ScalingResult {
 	start := time.Now()
-	s.mu.Lock()
-	prevMin := s.currentMin
-	s.mu.Unlock()
+	prevMin := s.CurrentMinInstances()
 
 	// 1. Guardrail: Confidence Gate
 	if decision.ConfidenceScore < MinConfidenceThreshold {
@@ -117,14 +165,15 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 		go s.triggerInventoryLock(decision)
 	}
 
-	// 5. Execute scaling mutation (Live GCP API or DryRun)
-	if s.dryRun || s.projectID == "" {
+	// 5. Execute scaling mutation (guarded opt-in live Cloud Run Admin API v2 or DryRun)
+	liveConfigured := s.liveScale && !s.dryRun && s.projectID != "" && s.region != "" && s.serviceName != ""
+	if !liveConfigured {
 		s.mu.Lock()
 		s.currentMin = targetInstances
 		s.mu.Unlock()
 
-		log.Printf("[CloudRunScaler] [DRY RUN] Scaled %s: min_instances %d -> %d (Reason: %s)",
-			s.serviceName, prevMin, targetInstances, decision.Reasoning)
+		log.Printf("[CloudRunScaler] [DRY RUN] Scaled %s: min_instances %d -> %d (liveScale=%v, Reason: %s)",
+			s.serviceName, prevMin, targetInstances, s.liveScale, decision.Reasoning)
 
 		return ScalingResult{
 			Timestamp:       time.Now().UTC(),
@@ -138,9 +187,8 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 		}
 	}
 
-	// Live Google Cloud Run Admin API v2 call
-	err := s.patchCloudRunService(ctx, targetInstances)
-	if err != nil {
+	// Live Google Cloud Run Admin API v2 PATCH call
+	if err := s.patchCloudRunService(ctx, targetInstances); err != nil {
 		log.Printf("[CloudRunScaler] Cloud Run API patch error: %v. Engaging native autoscaler.", err)
 		return ScalingResult{
 			Timestamp:       time.Now().UTC(),
@@ -171,13 +219,24 @@ func (s *CloudRunScaler) ApplyDecision(ctx context.Context, decision AgentDecisi
 }
 
 func (s *CloudRunScaler) patchCloudRunService(ctx context.Context, minInstances int) error {
-	url := fmt.Sprintf("https://run.googleapis.com/v2/projects/%s/locations/%s/services/%s?updateMask=template.scaling.minInstanceCount",
-		s.projectID, s.region, s.serviceName)
+	clamped := ClampMinInstances(minInstances)
+
+	provider := s.getOrInitTokenProvider(ctx)
+	if provider == nil {
+		return errors.New("GCP token provider not configured")
+	}
+	token, err := provider.Token(ctx)
+	if err != nil {
+		return fmt.Errorf("GCP auth error (%s): %w", provider.AuthMode(), err)
+	}
+
+	apiURL := fmt.Sprintf("%s/v2/projects/%s/locations/%s/services/%s?updateMask=template.scaling.minInstanceCount",
+		s.cloudRunBaseURL, s.projectID, s.region, s.serviceName)
 
 	payload := map[string]interface{}{
 		"template": map[string]interface{}{
 			"scaling": map[string]interface{}{
-				"minInstanceCount": minInstances,
+				"minInstanceCount": clamped,
 			},
 		},
 	}
@@ -187,10 +246,11 @@ func (s *CloudRunScaler) patchCloudRunService(ctx context.Context, minInstances 
 		return err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, apiURL, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := s.httpClient.Do(req)
@@ -214,7 +274,7 @@ func (s *CloudRunScaler) triggerInventoryLock(decision AgentDecision) {
 	}
 
 	lockReq := InventoryLockPayload{
-		IdempotencyKey:       fmt.Sprintf("lock-%d", time.Now().UnixNano()),
+		IdempotencyKey:       generateUUIDv4(),
 		SKU:                  "PROD-FLASH-001",
 		SafetyStockLockUnits: 20,
 		Channels:             channels,
@@ -243,5 +303,5 @@ func (s *CloudRunScaler) triggerInventoryLock(decision AgentDecision) {
 		return
 	}
 	defer resp.Body.Close()
-	log.Printf("[CloudRunScaler] Inventory lock dispatched successfully to channels: %v", channels)
+	log.Printf("[CloudRunScaler] Inventory lock dispatched successfully (key=%s, channels=%v)", lockReq.IdempotencyKey, channels)
 }

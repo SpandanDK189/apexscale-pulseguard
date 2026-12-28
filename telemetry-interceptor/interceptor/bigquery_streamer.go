@@ -3,105 +3,101 @@ package interceptor
 import (
 	"bytes"
 	"context"
-	"crypto/rsa"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-// ServiceAccountKey matches standard GCP service account JSON key structure.
-type ServiceAccountKey struct {
-	Type                    string `json:"type"`
-	ProjectID               string `json:"project_id"`
-	PrivateKeyID            string `json:"private_key_id"`
-	PrivateKey              string `json:"private_key"`
-	ClientEmail             string `json:"client_email"`
-	ClientID                string `json:"client_id"`
-	AuthURI                 string `json:"auth_uri"`
-	TokenURI                string `json:"token_uri"`
-	AuthProviderX509CertURL string `json:"auth_provider_x509_cert_url"`
-	ClientX509CertURL       string `json:"client_x509_cert_url"`
-}
+const defaultBigQueryBaseURL = "https://bigquery.googleapis.com"
 
-// BigQueryStreamer asynchronously buffers records and streams them directly into live GCP BigQuery.
+// BigQueryStreamer asynchronously buffers records and streams them directly into GCP BigQuery
+// using keyless-first Workload Identity / Application Default Credentials.
 type BigQueryStreamer struct {
-	queue        chan TelemetryRecord
-	batchSize    int
-	flushTimeout time.Duration
-	projectID    string
-	datasetID    string
-	tableID      string
-	saKey        *ServiceAccountKey
-	parsedKey    *rsa.PrivateKey
-	cachedToken  string
-	tokenExpiry  time.Time
-	tokenMu      sync.Mutex
-	httpClient   *http.Client
-	wg           sync.WaitGroup
-	ctx          context.Context
-	cancel       context.CancelFunc
+	queue         chan TelemetryRecord
+	batchSize     int
+	flushTimeout  time.Duration
+	projectID     string
+	datasetID     string
+	tableID       string
+	bqBaseURL     string
+	tokenProvider TokenProvider
+	httpClient    *http.Client
+	wg            sync.WaitGroup
+	ctx           context.Context
+	cancel        context.CancelFunc
 }
 
-// NewBigQueryStreamer creates and starts the streaming exporter.
+// NewBigQueryStreamer creates and starts the streaming exporter using GCP ADC / Workload Identity.
 func NewBigQueryStreamer(bufferCapacity int, batchSize int, flushTimeout time.Duration) *BigQueryStreamer {
+	initCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	provider := NewADCTokenProvider(initCtx, ADCConfig{
+		Scope: defaultBigQueryScope,
+	})
+	return NewBigQueryStreamerWithProvider(bufferCapacity, batchSize, flushTimeout, provider, defaultBigQueryBaseURL)
+}
+
+// NewBigQueryStreamerWithProvider creates a BigQueryStreamer with an explicit TokenProvider and base URL.
+func NewBigQueryStreamerWithProvider(
+	bufferCapacity int,
+	batchSize int,
+	flushTimeout time.Duration,
+	provider TokenProvider,
+	bqBaseURL string,
+) *BigQueryStreamer {
 	ctx, cancel := context.WithCancel(context.Background())
 
+	if bqBaseURL == "" {
+		bqBaseURL = defaultBigQueryBaseURL
+	}
+
+	projectID := strings.TrimSpace(os.Getenv("GCP_PROJECT_ID"))
+	if projectID == "" {
+		projectID = strings.TrimSpace(os.Getenv("GOOGLE_CLOUD_PROJECT"))
+	}
+	if projectID == "" && provider != nil {
+		projectID = strings.TrimSpace(provider.ProjectID())
+	}
+	if projectID == "" {
+		projectID = "pulseguard-apexscale"
+	}
+
+	datasetID := strings.TrimSpace(os.Getenv("BIGQUERY_DATASET"))
+	if datasetID == "" {
+		datasetID = "pulseguard_telemetry"
+	}
+
+	tableID := strings.TrimSpace(os.Getenv("BIGQUERY_TABLE"))
+	if tableID == "" {
+		tableID = "telemetry_events"
+	}
+
 	bqs := &BigQueryStreamer{
-		queue:        make(chan TelemetryRecord, bufferCapacity),
-		batchSize:    batchSize,
-		flushTimeout: flushTimeout,
-		projectID:    "pulseguard-apexscale",
-		datasetID:    "pulseguard_telemetry",
-		tableID:      "telemetry_events",
-		httpClient:   &http.Client{Timeout: 5 * time.Second},
-		ctx:          ctx,
-		cancel:       cancel,
+		queue:         make(chan TelemetryRecord, bufferCapacity),
+		batchSize:     batchSize,
+		flushTimeout:  flushTimeout,
+		projectID:     projectID,
+		datasetID:     datasetID,
+		tableID:       tableID,
+		bqBaseURL:     strings.TrimRight(bqBaseURL, "/"),
+		tokenProvider: provider,
+		httpClient:    &http.Client{Timeout: 5 * time.Second},
+		ctx:           ctx,
+		cancel:        cancel,
 	}
 
-	// Look for gcp-key.json in current directory or parent
-	keyPaths := []string{
-		"gcp-key.json",
-		"../gcp-key.json",
-		filepath.Join(os.Getenv("USERPROFILE"), "gcp-key.json"),
-	}
-
-	for _, kp := range keyPaths {
-		if data, err := os.ReadFile(kp); err == nil {
-			var key ServiceAccountKey
-			if err := json.Unmarshal(data, &key); err == nil && key.PrivateKey != "" {
-				bqs.saKey = &key
-				if key.ProjectID != "" {
-					bqs.projectID = key.ProjectID
-				}
-				// Parse RSA private key for JWT signing
-				block, _ := pem.Decode([]byte(key.PrivateKey))
-				if block != nil {
-					if privKey, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
-						if rsaKey, ok := privKey.(*rsa.PrivateKey); ok {
-							bqs.parsedKey = rsaKey
-							log.Printf("[BigQueryStreamer] Live BigQuery streaming enabled for project: %s (Service Account: %s)", bqs.projectID, key.ClientEmail)
-							break
-						}
-					}
-				}
-			}
-		}
-	}
-
-	if bqs.parsedKey == nil {
-		log.Printf("[BigQueryStreamer] Running in mock streaming mode (gcp-key.json not loaded)")
+	if provider != nil && provider.AuthMode() != "none" {
+		log.Printf("[BigQueryStreamer] Live BigQuery streaming enabled for %s.%s.%s (auth: %s)",
+			bqs.projectID, bqs.datasetID, bqs.tableID, provider.AuthMode())
+	} else {
+		log.Printf("[BigQueryStreamer] Running in mock streaming mode (no GCP Workload Identity / ADC credentials found)")
 	}
 
 	bqs.wg.Add(1)
@@ -159,79 +155,23 @@ func (bqs *BigQueryStreamer) worker() {
 	}
 }
 
-// getOAuth2Token obtains a fresh OAuth2 bearer token from Google's token endpoint using RSA-signed JWT.
-func (bqs *BigQueryStreamer) getOAuth2Token() (string, error) {
-	bqs.tokenMu.Lock()
-	defer bqs.tokenMu.Unlock()
-
-	if bqs.cachedToken != "" && time.Now().Before(bqs.tokenExpiry.Add(-2*time.Minute)) {
-		return bqs.cachedToken, nil
-	}
-
-	now := time.Now()
-	claims := jwt.MapClaims{
-		"iss":   bqs.saKey.ClientEmail,
-		"sub":   bqs.saKey.ClientEmail,
-		"aud":   "https://oauth2.googleapis.com/token",
-		"scope": "https://www.googleapis.com/auth/bigquery",
-		"iat":   now.Unix(),
-		"exp":   now.Add(1 * time.Hour).Unix(),
-	}
-
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
-	token.Header["kid"] = bqs.saKey.PrivateKeyID
-
-	signedJWT, err := token.SignedString(bqs.parsedKey)
-	if err != nil {
-		return "", fmt.Errorf("failed to sign JWT: %w", err)
-	}
-
-	form := url.Values{}
-	form.Set("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer")
-	form.Set("assertion", signedJWT)
-
-	resp, err := bqs.httpClient.Post(
-		"https://oauth2.googleapis.com/token",
-		"application/x-www-form-urlencoded",
-		strings.NewReader(form.Encode()),
-	)
-	if err != nil {
-		return "", fmt.Errorf("token request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return "", fmt.Errorf("token endpoint returned status %d: %s", resp.StatusCode, string(body))
-	}
-
-	var tokenResp struct {
-		AccessToken string `json:"access_token"`
-		ExpiresIn   int    `json:"expires_in"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&tokenResp); err != nil {
-		return "", fmt.Errorf("decode token error: %w", err)
-	}
-
-	bqs.cachedToken = tokenResp.AccessToken
-	bqs.tokenExpiry = now.Add(time.Duration(tokenResp.ExpiresIn) * time.Second)
-	return bqs.cachedToken, nil
-}
-
 // flushBatch streams the buffered telemetry records to Google Cloud BigQuery.
 func (bqs *BigQueryStreamer) flushBatch(batch []TelemetryRecord) {
-	if bqs.parsedKey == nil {
-		fmt.Printf("[BigQueryStreamer] [Mock] Streamed batch of %d records (gcp-key.json offline)\n", len(batch))
+	if bqs.tokenProvider == nil || bqs.tokenProvider.AuthMode() == "none" {
+		fmt.Printf("[BigQueryStreamer] [Mock] Streamed batch of %d records (no GCP ADC credentials)\n", len(batch))
 		return
 	}
 
-	token, err := bqs.getOAuth2Token()
+	// Use a bounded independent context so graceful Stop() drains buffered rows cleanly.
+	flushCtx, flushCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer flushCancel()
+
+	token, err := bqs.tokenProvider.Token(flushCtx)
 	if err != nil {
-		log.Printf("[BigQueryStreamer] Error authenticating to BigQuery: %v", err)
+		log.Printf("[BigQueryStreamer] Error authenticating to BigQuery (%s): %v", bqs.tokenProvider.AuthMode(), err)
 		return
 	}
 
-	// Construct BigQuery Tabledata insertAll payload
 	type RowPayload struct {
 		InsertID string                 `json:"insertId"`
 		JSON     map[string]interface{} `json:"json"`
@@ -278,11 +218,11 @@ func (bqs *BigQueryStreamer) flushBatch(batch []TelemetryRecord) {
 	}
 
 	apiURL := fmt.Sprintf(
-		"https://bigquery.googleapis.com/bigquery/v2/projects/%s/datasets/%s/tables/%s/insertAll",
-		bqs.projectID, bqs.datasetID, bqs.tableID,
+		"%s/bigquery/v2/projects/%s/datasets/%s/tables/%s/insertAll",
+		bqs.bqBaseURL, bqs.projectID, bqs.datasetID, bqs.tableID,
 	)
 
-	req, err := http.NewRequestWithContext(bqs.ctx, http.MethodPost, apiURL, bytes.NewReader(payloadBytes))
+	req, err := http.NewRequestWithContext(flushCtx, http.MethodPost, apiURL, bytes.NewReader(payloadBytes))
 	if err != nil {
 		log.Printf("[BigQueryStreamer] Error creating HTTP request: %v", err)
 		return
@@ -319,7 +259,7 @@ func (bqs *BigQueryStreamer) flushBatch(batch []TelemetryRecord) {
 		return
 	}
 
-	log.Printf("🚀 [BigQueryStreamer] Successfully streamed %d telemetry events to BigQuery `%s.%s.%s`",
+	log.Printf("[BigQueryStreamer] Streamed %d telemetry events to BigQuery %s.%s.%s",
 		len(batch), bqs.projectID, bqs.datasetID, bqs.tableID)
 }
 

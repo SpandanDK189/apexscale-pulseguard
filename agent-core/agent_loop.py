@@ -25,6 +25,7 @@ from typing import Dict, Any, Optional, Tuple
 from models import TelemetryWindow, AgentDecision, AnalysisReport
 from reasoning_engine import PulseGuardReasoningEngine
 from watchdog import FailSafeWatchdog
+from cloud_run_scaler import CloudRunAdminClient, ScalingMutationResult
 
 import httpx
 
@@ -34,12 +35,25 @@ class PulseGuardAgent:
         telemetry_url: str = "http://127.0.0.1:8080/telemetry/window",
         store_url: str = "http://127.0.0.1:8000",
         cloud_run_service: str = "pulseguard-store",
-        dry_run: bool = True
+        dry_run: bool = True,
+        live_scale: bool = False,
+        gcp_project: Optional[str] = None,
+        gcp_region: str = "asia-south1",
+        cloud_run_client: Optional[CloudRunAdminClient] = None
     ):
         self.telemetry_url = telemetry_url
         self.store_url = store_url.rstrip("/")
         self.cloud_run_service = cloud_run_service
-        self.dry_run = dry_run
+        self.live_scale = bool(live_scale)
+        self.dry_run = False if self.live_scale else bool(dry_run)
+        self.gcp_project = gcp_project or os.environ.get("GCP_PROJECT_ID") or os.environ.get("GOOGLE_CLOUD_PROJECT") or ""
+        self.gcp_region = gcp_region
+        self.cloud_run_client = cloud_run_client or CloudRunAdminClient(
+            project_id=self.gcp_project,
+            region=self.gcp_region,
+            service_name=self.cloud_run_service,
+            live_scale=self.live_scale,
+        )
         self.engine = PulseGuardReasoningEngine(cooldown_window=10)
         self.watchdog = FailSafeWatchdog(timeout_sec=2.0)
         self.current_instances = 1
@@ -69,19 +83,30 @@ class PulseGuardAgent:
         ]
         return "\n".join(lines)
 
-    def execute_scaling_mutation(self, decision: AgentDecision, report: AnalysisReport):
-        """Dispatches scaling mutation and inventory locks."""
+    def execute_scaling_mutation(self, decision: AgentDecision, report: AnalysisReport) -> Optional[ScalingMutationResult]:
+        """Dispatches scaling mutation (guarded Cloud Run Admin API v2 or local store) and inventory locks."""
         if not decision.action_required and not decision.lock_external_inventory:
-            return
+            return None
+
+        mutation_result: Optional[ScalingMutationResult] = None
 
         # 1. Scaling action
         if decision.action_required:
-            self.current_instances = decision.recommended_min_instances
-            try:
-                scale_url = f"{self.store_url}/api/scale"
-                httpx.post(scale_url, json={"min_instances": self.current_instances}, timeout=0.8)
-            except Exception:
-                pass
+            if self.live_scale:
+                mutation_result = self.cloud_run_client.patch_min_instances(decision, self.current_instances)
+                if mutation_result.failsafe_engaged:
+                    report.watchdog_status = mutation_result.status
+                    decision.failsafe_active = True
+                    # Do NOT advance current_instances when Cloud Run PATCH fails
+                elif mutation_result.applied:
+                    self.current_instances = mutation_result.min_instances
+            else:
+                self.current_instances = decision.recommended_min_instances
+                try:
+                    scale_url = f"{self.store_url}/api/scale"
+                    httpx.post(scale_url, json={"min_instances": self.current_instances}, timeout=0.8)
+                except Exception:
+                    pass
 
         # 2. Inventory Lock dispatch to store service
         if decision.lock_external_inventory and report.idempotency_key:
@@ -97,6 +122,8 @@ class PulseGuardAgent:
                 httpx.post(lock_url, json=lock_payload, timeout=0.8)
             except Exception:
                 pass
+
+        return mutation_result
 
     def run_single_tick(self, window: TelemetryWindow) -> Tuple[AgentDecision, AnalysisReport]:
         """Evaluates one single second of telemetry wrapped in the 2000ms watchdog."""
@@ -227,13 +254,22 @@ def main():
     parser.add_argument("--seconds", type=int, default=35, help="Simulation duration in seconds (for sim mode)")
     parser.add_argument("--telemetry-url", default="http://127.0.0.1:8080/telemetry/window", help="Telemetry interceptor URL")
     parser.add_argument("--store-url", default="http://127.0.0.1:8000", help="Target store URL")
-    parser.add_argument("--dry-run", action="store_true", default=True, help="Dry run mode")
+    parser.add_argument("--dry-run", action="store_true", default=True, help="Dry run mode (default unless --live-scale is set)")
+    parser.add_argument("--live-scale", action="store_true", default=False, help="Enable live Cloud Run Admin API v2 PATCH scaling (guarded opt-in)")
+    parser.add_argument("--gcp-project", default=os.environ.get("GCP_PROJECT_ID") or os.environ.get("GOOGLE_CLOUD_PROJECT") or "", help="Target GCP project ID for Cloud Run Admin API v2")
+    parser.add_argument("--gcp-region", default=os.environ.get("GCP_REGION", "asia-south1"), help="Target GCP region for Cloud Run Admin API v2")
+    parser.add_argument("--cloud-run-service", default=os.environ.get("CLOUD_RUN_SERVICE", "pulseguard-store"), help="Target Cloud Run service name")
     args = parser.parse_args()
 
+    dry_run = False if args.live_scale else args.dry_run
     agent = PulseGuardAgent(
         telemetry_url=args.telemetry_url,
         store_url=args.store_url,
-        dry_run=args.dry_run
+        cloud_run_service=args.cloud_run_service,
+        dry_run=dry_run,
+        live_scale=args.live_scale,
+        gcp_project=args.gcp_project,
+        gcp_region=args.gcp_region,
     )
 
     if args.mode == "live":
