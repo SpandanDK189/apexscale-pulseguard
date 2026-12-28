@@ -1,105 +1,43 @@
-# PulseGuard — Telemetry Interceptor & Watchdog Integration Guide
+# PulseGuard Telemetry Interceptor (Go)
 
-Owned by: **Spandan** (Backend, Telemetry & Cloud Runtime)
+High-throughput Go telemetry engine maintaining an in-memory rolling sliding window (`15s` default) and streaming normalized events asynchronously to Google BigQuery using keyless **Workload Identity / ADC** (`SP-05`).
 
-This service provides ultra-low latency API telemetry interception, an in-memory sliding window calculating real-time traffic slopes ($\Delta\text{RPS}$, $\text{P95}$ latency acceleration), asynchronous streaming to BigQuery, and deterministic Cloud Run scaling with a 2000ms fail-safe watchdog circuit breaker.
+Now supports **non-proxy ingestion (`SP-07`)** so customers can feed telemetry from tools they already run without placing a proxy on their live request path.
 
----
+## Endpoints
 
-## 1. Quick Start (Running the Go Interceptor)
+| Method | Path | Source / Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/healthz` | Liveness/readiness check |
+| `POST` | `/telemetry/record` | Direct single-event JSON ingestion |
+| `POST` | `/telemetry/webhook-lag` | Update latest marketplace webhook lag (ms) |
+| `GET` | `/telemetry/window` | Rolling sliding-window contract (`GEMINI.md` Section 4.1) |
+| `POST` | `/ingest/otlp/v1/traces` | OpenTelemetry OTLP/HTTP JSON traces |
+| `POST` | `/ingest/otlp/v1/metrics` | OpenTelemetry OTLP/HTTP JSON metrics (sum/histogram/gauge) |
+| `POST` | `/ingest/lb-logs` | GCP Pub/Sub push envelopes, Cloud Logging `LogEntry`, JSON array, or NDJSON LB/Envoy/NGINX logs |
+| `POST` | `/ingest/prometheus` | Prometheus text exposition push (tracks counter deltas across snapshots) |
+| `POST` | `/ingest/cloud-monitoring` | Cloud Monitoring v3 `ListTimeSeriesResponse` push |
+| `GET` | `/ingest/status` | Per-source accepted event counts |
+
+## Environment Variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `8080` | HTTP listen port |
+| `WINDOW_SECONDS` | `15` | Sliding window duration in seconds |
+| `GCP_PROJECT_ID` | ADC / `pulseguard-apexscale` | Target GCP project for BigQuery & Cloud Monitoring |
+| `BIGQUERY_DATASET` | `pulseguard_telemetry` | Target BigQuery dataset |
+| `BIGQUERY_TABLE` | `telemetry_events` | Target BigQuery table |
+| `PROMETHEUS_SCRAPE_URL` | _(unset)_ | Optional Prometheus `/metrics` URL for background pull scraping |
+| `PROMETHEUS_SCRAPE_INTERVAL_SEC` | `5` | Background Prometheus scrape interval |
+| `CLOUD_MONITORING_POLL_ENABLED` | `false` | Set `true` to enable keyless Cloud Monitoring v3 polling |
+| `CLOUD_MONITORING_SERVICE` | _(unset)_ | Cloud Run `service_name` filter for Cloud Monitoring poller |
+| `CLOUD_MONITORING_INTERVAL_SEC` | `15` | Background Cloud Monitoring poll interval |
+
+## Test & Run
 
 ```bash
-cd telemetry-interceptor
-go run main.go
-```
-* Default Port: `8080` (Override via `PORT` environment variable)
-* Sliding Window Duration: `15s` (Override via `WINDOW_SECONDS` environment variable)
-* Health Check: `GET http://localhost:8080/healthz`
-
----
-
-## 2. Guide for Santosh (`target-store-service` & `load-simulator`)
-
-### How to Forward Request Telemetry (`POST /telemetry/record`)
-From your checkout service middleware or request handler, dispatch an asynchronous non-blocking POST request after each request completes:
-
-- **Endpoint:** `POST http://localhost:8080/telemetry/record`
-- **Headers:** `Content-Type: application/json`
-- **Request Body Schema:**
-```json
-{
-  "endpoint": "/api/checkout",
-  "http_method": "POST",
-  "status_code": 200,
-  "latency_ms": 142.5,
-  "queue_depth": 3,
-  "active_instances": 1,
-  "channel": "amazon"
-}
-```
-
-*Note: `event_id` and `timestamp` will be automatically assigned if omitted.*
-
-### How to Update Marketplace Webhook Lag (`POST /telemetry/webhook-lag`)
-When webhook response times from external channels (Amazon/Flipkart) fluctuate:
-
-- **Endpoint:** `POST http://localhost:8080/telemetry/webhook-lag`
-- **Request Body:**
-```json
-{
-  "lag_ms": 680.0
-}
-```
-
----
-
-## 3. Guide for Mayur (`agent-core` & Gemini Loop)
-
-### How to Query Real-Time Telemetry Window (`GET /telemetry/window`)
-Your Gemini prompt/agent should poll or query this endpoint to evaluate the current sliding-window slope:
-
-- **Endpoint:** `GET http://localhost:8080/telemetry/window`
-- **Response Format (Strict GEMINI.md Section 4.1 Schema):**
-```json
-{
-  "timestamp": "2026-11-20T11:30:00Z",
-  "window_seconds": 15,
-  "current_rps": 45.0,
-  "delta_rps": 80.7,
-  "p50_latency_ms": 584.0,
-  "p95_latency_ms": 775.4,
-  "latency_slope": 85.66,
-  "error_rate_5xx": 0.035,
-  "active_instances": 2,
-  "current_concurrency_per_instance": 13.1,
-  "monitored_endpoints": [
-    {
-      "endpoint": "/api/checkout",
-      "rps": 38.5,
-      "p95_ms": 780.0
-    },
-    {
-      "endpoint": "/api/products",
-      "rps": 6.5,
-      "p95_ms": 120.0
-    }
-  ],
-  "marketplace_webhook_lag_ms": 680.0
-}
-```
-
----
-
-## 4. Scaler & 2000ms Watchdog Circuit Breaker (`agent-core/scaler`)
-
-The execution package in `agent-core/scaler/` guarantees that:
-1. `min_instances` is clamped strictly between **`1` and `15`**.
-2. Actions are only executed when `confidence_score >= 0.85`.
-3. If an agent call or Gemini API request takes longer than **`2000ms`**, the watchdog immediately trips and reverts to native autoscaling:
-   `status: FAILSAFE_ENGAGED: Native Autoscaler Active`.
-
-### Running Scaler Tests:
-```bash
-cd agent-core
+go vet ./...
 go test -v ./...
+go run .
 ```

@@ -4,7 +4,7 @@
   "role": "Backend, Telemetry, Cloud Runtime & Security",
   "branch": "dev-spandan",
   "id_prefix": "SP",
-  "last_updated": "2026-12-28T07:18:42Z",
+  "last_updated": "2026-12-28T07:34:21Z",
   "tasks": [
     {
       "id": "SP-01",
@@ -98,15 +98,15 @@
       "id": "SP-07",
       "phase": "Phase 2: Production Tech",
       "title": "Build non-proxy telemetry ingestion adapters (OTel, Cloud Monitoring, LB logs, Prometheus)",
-      "status": "pending",
+      "status": "done",
       "priority": "P0",
       "target_weeks": "Weeks 3-6",
       "depends_on": [],
       "blocker": "",
       "deliverable": "telemetry-interceptor/adapters/",
       "commit_ref": "",
-      "notes": "Eliminate requirement to put PulseGuard proxy inline on customer production traffic.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Built zero-dep Go non-proxy telemetry ingestion adapters in telemetry-interceptor/adapters/ (OTLP traces & metrics, Pub/Sub/Cloud Logging/NDJSON LB logs, stateful Prometheus push/pull scraper, Cloud Monitoring v3 push/ADC poller) wired into main.go with /ingest/* endpoints and /ingest/status. Added agent-core/README.md Go migration notice for Mayur. Verified go vet and go test across all 5 Go modules.",
+      "updated_at": "2026-12-28T07:34:21Z"
     },
     {
       "id": "SP-08",
