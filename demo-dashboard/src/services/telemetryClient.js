@@ -9,6 +9,10 @@ import {
   normalizeStoreStatus,
   normalizeShadowDecision
 } from '../contracts/telemetrySchemas.js';
+import {
+  REPORT_PROVENANCE,
+  normalizeShadowReport
+} from '../contracts/shadowReport.js';
 
 function readViteEnv() {
   try {
@@ -173,5 +177,52 @@ export async function pollLiveSnapshot(
     interceptor,
     store,
     shadow
+  };
+}
+
+/**
+ * Fetches an aggregate Shadow Mode Report from GET <agentUrl>/shadow/report (MY-06).
+ * Returns structured status with zero synthetic fallback.
+ */
+export async function fetchShadowReport(agentUrl, fetchImpl = globalThis.fetch) {
+  const cleanBase = trimBaseUrl(agentUrl);
+  if (!cleanBase) {
+    return {
+      status: 'unconfigured',
+      latencyMs: null,
+      error: null,
+      data: null
+    };
+  }
+
+  const res = await fetchWithTimeout(
+    `${cleanBase}/shadow/report`,
+    GUARDRAIL_LIMITS.WATCHDOG_TIMEOUT_MS,
+    fetchImpl
+  );
+  if (!res.ok) {
+    return {
+      status: 'offline',
+      latencyMs: res.latencyMs,
+      error: res.error,
+      data: null
+    };
+  }
+
+  const normalized = normalizeShadowReport(res.data, REPORT_PROVENANCE.AGENT_REPORT_API);
+  if (!normalized) {
+    return {
+      status: 'invalid_payload',
+      latencyMs: res.latencyMs,
+      error: `Payload from ${cleanBase}/shadow/report does not match shadow report schema`,
+      data: null
+    };
+  }
+
+  return {
+    status: 'connected',
+    latencyMs: res.latencyMs,
+    error: null,
+    data: normalized
   };
 }

@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,8 @@ import (
 	"strings"
 	"time"
 
+	_ "github.com/SpandanDK189/pulseguard/target-store-service/connectors/marketplace"
+	"github.com/SpandanDK189/pulseguard/target-store-service/connectors/oms"
 	"github.com/SpandanDK189/pulseguard/target-store-service/models"
 	"github.com/SpandanDK189/pulseguard/target-store-service/store"
 )
@@ -29,6 +32,7 @@ const defaultTelemetryURL = "http://127.0.0.1:8080/telemetry/record"
 
 type server struct {
 	store           *store.InventoryStore
+	oms             oms.Connector
 	telemetryURL    string
 	telemetryClient *http.Client
 }
@@ -45,10 +49,19 @@ func resolveTelemetryURL() string {
 	return defaultTelemetryURL
 }
 
-// NewServer builds the HTTP handler with CORS and telemetry middleware attached.
+// NewServer builds the HTTP handler using the default in-memory Mock OMS connector.
 func NewServer(s *store.InventoryStore, telemetryURL string) http.Handler {
+	return NewServerWithOMS(s, telemetryURL, oms.NewMockAdapter())
+}
+
+// NewServerWithOMS builds the HTTP handler wired to the supplied OMS connector.
+func NewServerWithOMS(s *store.InventoryStore, telemetryURL string, connector oms.Connector) http.Handler {
+	if connector == nil {
+		connector = oms.NewMockAdapter()
+	}
 	srv := &server{
 		store:           s,
+		oms:             connector,
 		telemetryURL:    telemetryURL,
 		telemetryClient: &http.Client{Timeout: 500 * time.Millisecond},
 	}
@@ -62,6 +75,7 @@ func NewServer(s *store.InventoryStore, telemetryURL string) http.Handler {
 	mux.HandleFunc("POST /api/inventory/unlock", srv.handleUnlockStock)
 	mux.HandleFunc("POST /mock-marketplace/unlock-stock", srv.handleUnlockStock)
 	mux.HandleFunc("GET /api/inventory/status", srv.handleInventoryStatus)
+	mux.HandleFunc("GET /api/oms/status", srv.handleOMSStatus)
 	mux.HandleFunc("POST /api/reset", srv.handleReset)
 	mux.HandleFunc("POST /api/config", srv.handleConfig)
 	mux.HandleFunc("POST /api/scale", srv.handleScale)
@@ -77,7 +91,17 @@ func main() {
 
 	s := store.New()
 	telemetryURL := resolveTelemetryURL()
-	handler := NewServer(s, telemetryURL)
+
+	connector, err := oms.NewFromEnv()
+	if err != nil {
+		if strings.EqualFold(os.Getenv("OMS_STRICT_INIT"), "true") {
+			log.Fatalf("OMS connector initialization failed (OMS_STRICT_INIT=true): %v", err)
+		}
+		log.Printf("WARN: OMS connector init failed (%v); falling back to mock OMS adapter", err)
+		connector = oms.NewMockAdapter()
+	}
+
+	handler := NewServerWithOMS(s, telemetryURL, connector)
 
 	httpServer := &http.Server{
 		Addr:              "0.0.0.0:" + port,
@@ -86,11 +110,13 @@ func main() {
 	}
 
 	log.Printf(
-		"PulseGuard Target Store Service (Go) listening on 0.0.0.0:%s | instance=%s | max_concurrency=%d | delay_ms=%d | telemetry=%s",
+		"PulseGuard Target Store Service (Go) listening on 0.0.0.0:%s | instance=%s | max_concurrency=%d | delay_ms=%d | oms=%s(%s) | telemetry=%s",
 		port,
 		s.InstanceID(),
 		s.MaxConcurrency(),
 		s.ProcessingDelayMs(),
+		connector.Name(),
+		connector.Mode(),
 		telemetryURL,
 	)
 	log.Fatal(httpServer.ListenAndServe())
@@ -294,6 +320,26 @@ func (srv *server) handleLockStock(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res := srv.store.LockStock(units, req.Channels, req.IdempotencyKey, req.Reason)
+	res.OMSProvider = srv.oms.Name()
+
+	omsCtx, cancel := context.WithTimeout(r.Context(), oms.MaxWatchdogTimeout)
+	defer cancel()
+	_, err = srv.oms.LockStock(omsCtx, oms.LockRequest{
+		IdempotencyKey: req.IdempotencyKey,
+		SKU:            res.SKU,
+		Units:          units,
+		Channels:       req.Channels,
+		Reason:         req.Reason,
+	})
+	if err != nil {
+		log.Printf("WARN: OMS (%s) lock sync failed for key=%s: %v", srv.oms.Name(), req.IdempotencyKey, err)
+		res.OMSSyncStatus = "DEGRADED_FALLBACK"
+	} else if srv.oms.Name() == oms.ProviderMock {
+		res.OMSSyncStatus = "LOCAL_MOCK"
+	} else {
+		res.OMSSyncStatus = "SYNCED"
+	}
+
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -305,7 +351,36 @@ func (srv *server) handleUnlockStock(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res := srv.store.UnlockStock(req.UnlockUnits, req.Channels)
+
+	omsCtx, cancel := context.WithTimeout(r.Context(), oms.MaxWatchdogTimeout)
+	defer cancel()
+	if _, err := srv.oms.UnlockStock(omsCtx, oms.UnlockRequest{
+		SKU:      res.SKU,
+		Units:    req.UnlockUnits,
+		Channels: req.Channels,
+	}); err != nil {
+		log.Printf("WARN: OMS (%s) unlock sync failed for sku=%s: %v", srv.oms.Name(), res.SKU, err)
+	}
+
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (srv *server) handleOMSStatus(w http.ResponseWriter, r *http.Request) {
+	omsCtx, cancel := context.WithTimeout(r.Context(), oms.MaxWatchdogTimeout)
+	defer cancel()
+	err := srv.oms.HealthCheck(omsCtx)
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	writeJSON(w, http.StatusOK, models.OMSStatusResponse{
+		Provider:           srv.oms.Name(),
+		Mode:               srv.oms.Mode(),
+		Healthy:            err == nil,
+		Error:              errMsg,
+		SupportedProviders: oms.SupportedProviders(),
+		Timestamp:          time.Now().UTC().Format("2006-01-02T15:04:05.000000Z"),
+	})
 }
 
 func (srv *server) handleInventoryStatus(w http.ResponseWriter, _ *http.Request) {

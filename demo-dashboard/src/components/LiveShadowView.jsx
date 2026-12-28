@@ -15,7 +15,8 @@ import {
   Layers,
   Eye,
   Database,
-  Lock
+  Lock,
+  FileText
 } from 'lucide-react';
 import {
   DASHBOARD_MODES,
@@ -26,9 +27,11 @@ import {
   getDefaultEndpoints,
   pollLiveSnapshot
 } from '../services/telemetryClient.js';
+import ShadowReportPanel from './ShadowReportPanel.jsx';
 
 const ENDPOINTS_STORAGE_KEY = 'pulseguard_live_endpoints_v1';
 const MAX_HISTORY = 30;
+const MAX_SHADOW_SESSION = 500;
 
 function loadSavedEndpoints() {
   const defaults = getDefaultEndpoints();
@@ -169,6 +172,8 @@ export default function LiveShadowView({ mode }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [snapshot, setSnapshot] = useState(null);
   const [history, setHistory] = useState([]);
+  const [shadowSession, setShadowSession] = useState([]);
+  const [shadowTab, setShadowTab] = useState('observe'); // 'observe' | 'report'
 
   const runPoll = useCallback(async () => {
     setIsRefreshing(true);
@@ -183,6 +188,21 @@ export default function LiveShadowView({ mode }) {
           },
           ...prev
         ].slice(0, MAX_HISTORY));
+      }
+      const anyConnected =
+        next.interceptor.status === 'connected' ||
+        next.store.status === 'connected' ||
+        next.shadow.status === 'connected';
+      if (anyConnected) {
+        setShadowSession((prev) => [
+          ...prev,
+          {
+            polledAt: next.polledAt,
+            window: next.interceptor.status === 'connected' ? next.interceptor.data : null,
+            store: next.store.status === 'connected' ? next.store.data : null,
+            shadow: next.shadow.status === 'connected' ? next.shadow.data : null
+          }
+        ].slice(-MAX_SHADOW_SESSION));
       }
     } finally {
       setIsRefreshing(false);
@@ -385,6 +405,47 @@ export default function LiveShadowView({ mode }) {
         )}
       </div>
 
+      {/* Shadow Mode Sub-Navigation */}
+      {isShadow && (
+        <div className="no-print flex flex-wrap items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-xl p-1.5 w-fit">
+          <button
+            type="button"
+            onClick={() => setShadowTab('observe')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+              shadowTab === 'observe'
+                ? 'bg-cyan-600/20 text-cyan-200 border-cyan-500/60'
+                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            Live Shadow Observation
+          </button>
+          <button
+            type="button"
+            onClick={() => setShadowTab('report')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+              shadowTab === 'report'
+                ? 'bg-emerald-600/20 text-emerald-200 border-emerald-500/60'
+                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            Executive Report &amp; Export (SN-05)
+            <span className="px-1.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 font-mono text-[10px] text-slate-300">
+              {shadowSession.length}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {isShadow && shadowTab === 'report' ? (
+        <ShadowReportPanel
+          sessionEntries={shadowSession}
+          agentUrl={endpoints.agentUrl}
+          onClearSession={() => setShadowSession([])}
+        />
+      ) : (
+      <>
       {/* Diagnostic Panel When Both Core Live Sources Are Offline */}
       {bothCoreOffline && (
         <div className="bg-slate-900/60 border border-rose-800/50 rounded-2xl p-6 space-y-4">
@@ -701,6 +762,8 @@ cd target-store-service && PORT=8000 go run .`}
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }
