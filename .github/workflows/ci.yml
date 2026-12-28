@@ -1,0 +1,135 @@
+name: PulseGuard CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - staging
+      - master
+      - Production
+      - "dev-*"
+  pull_request:
+    branches:
+      - staging
+      - master
+      - Production
+
+permissions:
+  contents: read
+
+jobs:
+  go-modules:
+    name: Go (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - target-store-service
+          - telemetry-interceptor
+          - agent-core
+          - load-simulator
+          - demo-dashboard
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: ${{ matrix.module }}/go.mod
+
+      - name: Vet, Test (with race detector), and Build
+        working-directory: ${{ matrix.module }}
+        run: |
+          go vet ./...
+          go test -race -v ./...
+          go build ./...
+
+      - name: Vulnerability scan (govulncheck)
+        working-directory: ${{ matrix.module }}
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  dashboard-frontend:
+    name: Dashboard Frontend (React/Vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: demo-dashboard
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: demo-dashboard/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: node --test src/__tests__/*.test.js
+
+      - name: Build production bundle
+        run: npm run build
+
+  container-build-and-scan:
+    name: Container Build & Trivy (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    needs: [go-modules, dashboard-frontend]
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - target-store-service
+          - telemetry-interceptor
+          - agent-core
+          - demo-dashboard
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build container image
+        run: docker build -t pulseguard-${{ matrix.service }}:ci ./${{ matrix.service }}
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: pulseguard-${{ matrix.service }}:ci
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: "CRITICAL,HIGH"
+
+  repo-hygiene-and-tracker:
+    name: Repo Hygiene & Progress Tracker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate tracking JSONs and PROGRESS.md sync
+        run: python3 .agents/skills/dev-progress-tracker/scripts/tracker.py validate
+
+      - name: Block tracked secret and key files
+        run: |
+          FORBIDDEN=$(git ls-files | grep -E '(^|/)(gcp-key\.json|credentials\.json|\.env|service-account.*\.json|.*\.key)$' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "ERROR: Forbidden secret/key files are tracked in git:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+          echo "OK: No forbidden secret/key files tracked."
