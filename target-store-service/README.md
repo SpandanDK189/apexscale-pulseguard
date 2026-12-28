@@ -1,26 +1,48 @@
-# Target Store Service (PulseGuard Demo Target)
+# Target Store Service (Go)
 
-Lightweight flash-sale e-commerce checkout & catalog microservice designed to demonstrate the failure modes of **reactive autoscaling** and the recovery benefits of **PulseGuard's proactive scaling and inventory guardrails**.
+Lightweight flash-sale e-commerce checkout & catalog microservice written in **Go (`net/http`, zero external dependencies)** to demonstrate the failure modes of **reactive autoscaling** and the recovery benefits of **PulseGuard's proactive scaling and inventory guardrails**.
 
 ## Key Features & Deliberate Bottlenecks
-* **Simulated Processing Delay:** ~150–300ms (configurable via `CHECKOUT_DELAY_MS`) to mimic transactional database locks & payment gateway latency.
-* **Per-Instance Concurrency Threshold:** Defaults to `10` concurrent requests (configurable via `MAX_CONCURRENCY`). When exceeded or queued too long, instantly throws `503 Service Unavailable`.
-* **Multi-Channel Stock Tracking:** Tracks `available_stock`, `locked_stock`, `sold_stock`, and flags `oversell_attempts`.
-* **Autonomous Guardrail Endpoint:** `POST /mock-marketplace/lock-stock` allows PulseGuard / Gemini agent to lock safety buffer stock during surges to prevent overselling penalties.
-* **Instant Demo Reset:** `POST /api/reset` cleanly clears counters and resets inventory for repeatable demo runs.
+* **Simulated Processing Delay:** Defaults to `200ms` (configurable via `CHECKOUT_DELAY_MS`) to mimic transactional database locks & payment gateway latency.
+* **Per-Instance Concurrency Threshold:** Defaults to `10` concurrent requests (configurable via `MAX_CONCURRENCY`). Returns `503 Service Unavailable` immediately when saturated or after an `80ms` queue timeout.
+* **Deterministic Scaling Endpoint:** `POST /api/scale` adjusts allocated instances (clamped strictly to `1..15`) and sets `max_concurrency = instances * 10`.
+* **Idempotent Multi-Channel Stock Locking:** `POST /api/inventory/lock` and `POST /mock-marketplace/lock-stock` enforce UUIDv4 `idempotency_key` deduplication (replays return `ALREADY_LOCKED` without double-locking).
+* **Telemetry Headers & Async Forwarding:** Injects `X-PulseGuard-Instance`, `X-PulseGuard-Concurrency`, `X-PulseGuard-Queue-Depth`, and `X-PulseGuard-Latency-Ms` on every response and asynchronously posts non-`/health` events to `telemetry-interceptor` (`500ms` timeout, never blocks checkout).
+* **Instant Demo Reset:** `POST /api/reset` cleanly clears counters, locks, scaling state, and inventory for repeatable runs.
+
+## Environment Variables
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `8080` | HTTP listen port (`0.0.0.0:$PORT`) |
+| `CHECKOUT_DELAY_MS` | `200` | Simulated checkout processing latency in ms |
+| `MAX_CONCURRENCY` | `10` | Initial per-instance concurrency cap |
+| `INITIAL_STOCK` | `500` | Initial stock for `PROD-FLASH-001` |
+| `HOSTNAME` | `inst-<hex>` | Instance identifier reported in responses/headers |
+| `TELEMETRY_INGEST_URL` | — | Full URL to `POST /telemetry/record` (takes priority) |
+| `TELEMETRY_INTERCEPTOR_URL` | — | Base URL of `telemetry-interceptor` (`/telemetry/record` appended) |
+
+If neither telemetry variable is set, defaults to `http://127.0.0.1:8080/telemetry/record`.
 
 ## Endpoints
 * `GET /health` — Health check & active concurrency report
 * `GET /api/products` — Catalog items & live inventory levels
-* `POST /api/checkout` — Checkout request (`product_id`, `quantity`, `channel`, `customer_id`)
-* `POST /mock-marketplace/lock-stock` — Lock safety stock buffer
-* `POST /mock-marketplace/unlock-stock` — Unlock stock
-* `GET /api/inventory/status` — Live inventory breakdown & 503 error stats
-* `POST /api/reset` — Reset counters & stock
-* `POST /api/config` — Update latency & concurrency dynamically
+* `POST /api/checkout` — Checkout request (`sku`/`product_id`, `quantity` 1–5, `channel`, `customer_id`)
+* `POST /api/inventory/lock` (alias: `POST /mock-marketplace/lock-stock`) — Idempotent safety stock lock
+* `POST /api/inventory/unlock` (alias: `POST /mock-marketplace/unlock-stock`) — Release locked stock (empty body unlocks all)
+* `GET /api/inventory/status` — Live inventory breakdown, locked channels & 503 error stats
+* `POST /api/reset` — Reset counters, locks & stock
+* `POST /api/config` — Dynamically update `delay_ms` (0–5000) and `max_concurrency` (1–100)
+* `POST /api/scale` — Adjust allocated instances (clamped `1..15`) and concurrency
 
-## Local Run
+## Local Run, Test & Build
 ```bash
-pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
+# Run locally
+PORT=8080 go run .
+
+# Vet & run tests
+go vet ./...
+go test -v ./...
+
+# Build binary
+go build -o store .
 ```
