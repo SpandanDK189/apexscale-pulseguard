@@ -4,7 +4,7 @@
   "role": "Target Store, Inventory Integrations, Load Sim & Dashboard",
   "branch": "dev-santosh",
   "id_prefix": "SN",
-  "last_updated": "2026-12-28T06:51:02Z",
+  "last_updated": "2026-12-28T10:22:15Z",
   "tasks": [
     {
       "id": "SN-01",
@@ -126,6 +126,20 @@
       "commit_ref": "",
       "notes": "Converted target-store-service to zero-dep Go 1.22 net/http; verified with go vet, go test (all 6 tests pass), and go build. Zero .py files remain.",
       "updated_at": "2026-12-24T08:18:00Z"
+    },
+    {
+      "id": "SN-09",
+      "phase": "Phase 2: Production Tech",
+      "title": "Fix target-store-service Docker build context and Compose config",
+      "status": "done",
+      "priority": "P1",
+      "target_weeks": "TBD",
+      "depends_on": [],
+      "blocker": "",
+      "deliverable": "target-store-service/.dockerignore & docker-compose.yml",
+      "commit_ref": "",
+      "notes": "Removed bare store pattern from target-store-service/.dockerignore so store/ Go package builds in Docker, removed obsolete version key from docker-compose.yml, and verified all 4 Go services via docker compose up --build -d.",
+      "updated_at": "2026-12-28T10:22:15Z"
     }
   ]
 }

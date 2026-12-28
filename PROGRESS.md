@@ -3,14 +3,14 @@
 
 # PulseGuard — Live Team Progress Board
 
-> **Last Synced (UTC):** `2026-12-28T09:54:23Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
+> **Last Synced (UTC):** `2026-12-28T10:22:15Z` | **Source of Truth:** `tracking/*.json` | **Roadmap:** [ROADMAP.md](./ROADMAP.md)  
 > **Conflict-Free Rule:** Each developer's agent edits **only** their own file (`tracking/spandan.json`, `tracking/mayur.json`, or `tracking/santosh.json`) and regenerates this board with `tracker.py sync`.
 
 ---
 
 ## Overall Progress
 
-**`█████████████░░░░░░░` 64%** (21 / 33 tasks done) — 🔄 0 In Progress | ⏳ 12 Pending | 🚫 0 Blocked
+**`█████████████░░░░░░░` 65%** (22 / 34 tasks done) — 🔄 0 In Progress | ⏳ 12 Pending | 🚫 0 Blocked
 
 ---
 
@@ -20,7 +20,7 @@
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
 | **Spandan** | Backend, Telemetry, Cloud Runtime & Security | `dev-spandan` | 10 | 0 | 0 | 1 | `█████████░` 91% | `2026-12-28T09:54:23Z` |
 | **Mayur** | Agentic Core, AI/ML Forecaster & Skills | `dev-mayur` | 2 | 0 | 0 | 6 | `██░░░░░░░░` 25% | `2026-12-24T07:00:00Z` |
-| **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 8 | 0 | 0 | 0 | `██████████` 100% | `2026-12-28T06:51:02Z` |
+| **Santosh** | Target Store, Inventory Integrations, Load Sim & Dashboard | `dev-santosh` | 9 | 0 | 0 | 0 | `██████████` 100% | `2026-12-28T10:22:15Z` |
 | **Team (Shared)** | Shared Validation, Pilots, GTM & Company Setup | `main` | 1 | 0 | 0 | 5 | `██░░░░░░░░` 17% | `2026-12-24T07:00:00Z` |
 
 ---
@@ -82,6 +82,7 @@ _No tasks are currently `in_progress` or `blocked`. Run `tracker.py next` to pic
 | `SN-06` | ✅ Done | `P1` | Phase 2: Production Tech | Weeks 4-8 | Design OMS connector interface & integrate first partner sandbox (Unicommerce/EasyEcom/Vinculum) | target-store-service/connectors/oms/ | — | — | Implemented pluggable Go OMS connector interface, registry, mock adapter, and Unicommerce Uniware sandbox adapter under target-store-service/connectors/oms/ with <=2000ms timeout clamp, idempotency cache, 5xx retry, GET /api/oms/status wiring, go vet, go test (9/9 non-loopback tests pass), and go build. |
 | `SN-07` | ✅ Done | `P2` | Phase 3: Scale & Pilots | Months 3-6 | Add direct marketplace API adapters (Amazon SP-API, Flipkart Seller APIs, ONDC) | Direct marketplace webhook/lock adapters | `SN-06` | — | Implemented direct marketplace API adapters (Amazon SP-API, Flipkart Seller API v3, ONDC Beckn v1.2) and parallel MultiMarketplaceRouter under target-store-service/connectors/marketplace/ with UUIDv4 idempotency caching, <=2000ms timeout clamping, transient 5xx/429 retry, and registry wiring. Verified with go vet, go test (14/14 pass), and go build. |
 | `SN-08` | ✅ Done | `P0` | Phase 0: Baseline | Completed | Convert target-store-service from Python FastAPI to Go net/http | target-store-service/ (Go) | — | — | Converted target-store-service to zero-dep Go 1.22 net/http; verified with go vet, go test (all 6 tests pass), and go build. Zero .py files remain. |
+| `SN-09` | ✅ Done | `P1` | Phase 2: Production Tech | TBD | Fix target-store-service Docker build context and Compose config | target-store-service/.dockerignore & docker-compose.yml | — | — | Removed bare store pattern from target-store-service/.dockerignore so store/ Go package builds in Docker, removed obsolete version key from docker-compose.yml, and verified all 4 Go services via docker compose up --build -d. |
 
 ---
 
