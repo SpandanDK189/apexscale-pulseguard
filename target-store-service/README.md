@@ -20,13 +20,16 @@ Lightweight flash-sale e-commerce checkout & catalog microservice written in **G
 | `HOSTNAME` | `inst-<hex>` | Instance identifier reported in responses/headers |
 | `TELEMETRY_INGEST_URL` | — | Full URL to `POST /telemetry/record` (takes priority) |
 | `TELEMETRY_INTERCEPTOR_URL` | — | Base URL of `telemetry-interceptor` (`/telemetry/record` appended) |
-| `OMS_PROVIDER` | `mock` | Pluggable OMS connector (`mock` or `unicommerce`) |
+| `OMS_PROVIDER` | `mock` | Pluggable OMS/marketplace connector (`mock`, `unicommerce`, `amazon`, `flipkart`, `ondc`, `marketplace-multi`) |
 | `UNICOMMERCE_BASE_URL` | — | Unicommerce Uniware sandbox/prod base URL |
 | `UNICOMMERCE_API_TOKEN` | — | Unicommerce Bearer API token |
 | `UNICOMMERCE_FACILITY_CODE` | `DEFAULT` | Unicommerce facility header |
 | `UNICOMMERCE_MODE` | `sandbox` | `sandbox` or `production` |
 | `OMS_TIMEOUT_MS` | `1500` | OMS HTTP timeout in ms (clamped `<= 2000ms`) |
 | `OMS_STRICT_INIT` | `false` | Fail startup if configured OMS init fails (otherwise falls back to `mock`) |
+| `AMAZON_SP_ACCESS_TOKEN` / `AMAZON_SELLER_ID` | — | Amazon SP-API credentials (`AMAZON_MARKETPLACE_ID` defaults to India `A21TJRUUN4KGV`) |
+| `FLIPKART_ACCESS_TOKEN` / `FLIPKART_LOCATION_ID` | — | Flipkart Seller API v3 credentials (`FLIPKART_BASE_URL` defaults to sandbox) |
+| `ONDC_SUBSCRIBER_ID` / `ONDC_BPP_ID` / `ONDC_AUTH_HEADER` | — | ONDC Beckn v1.2 credentials (`ONDC_DOMAIN` defaults to `ONDC:RET10`) |
 
 If neither telemetry variable is set, defaults to `http://127.0.0.1:8080/telemetry/record`.
 

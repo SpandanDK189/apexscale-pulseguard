@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	_ "github.com/SpandanDK189/pulseguard/target-store-service/connectors/marketplace"
 	"github.com/SpandanDK189/pulseguard/target-store-service/connectors/oms"
 	"github.com/SpandanDK189/pulseguard/target-store-service/models"
 	"github.com/SpandanDK189/pulseguard/target-store-service/store"

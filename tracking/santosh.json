@@ -4,7 +4,7 @@
   "role": "Target Store, Inventory Integrations, Load Sim & Dashboard",
   "branch": "dev-santosh",
   "id_prefix": "SN",
-  "last_updated": "2026-12-28T06:42:36Z",
+  "last_updated": "2026-12-28T06:51:02Z",
   "tasks": [
     {
       "id": "SN-01",
@@ -101,7 +101,7 @@
       "id": "SN-07",
       "phase": "Phase 3: Scale & Pilots",
       "title": "Add direct marketplace API adapters (Amazon SP-API, Flipkart Seller APIs, ONDC)",
-      "status": "pending",
+      "status": "done",
       "priority": "P2",
       "target_weeks": "Months 3-6",
       "depends_on": [
@@ -110,8 +110,8 @@
       "blocker": "",
       "deliverable": "Direct marketplace webhook/lock adapters",
       "commit_ref": "",
-      "notes": "Enforce UUIDv4 idempotency keys across all channel lock and release operations.",
-      "updated_at": "2026-12-24T07:00:00Z"
+      "notes": "Implemented direct marketplace API adapters (Amazon SP-API, Flipkart Seller API v3, ONDC Beckn v1.2) and parallel MultiMarketplaceRouter under target-store-service/connectors/marketplace/ with UUIDv4 idempotency caching, <=2000ms timeout clamping, transient 5xx/429 retry, and registry wiring. Verified with go vet, go test (14/14 pass), and go build.",
+      "updated_at": "2026-12-28T06:51:02Z"
     },
     {
       "id": "SN-08",
