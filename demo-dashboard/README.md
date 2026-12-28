@@ -10,8 +10,9 @@ Switch modes at any time from the top bar (also addressable via `?mode=live`, `?
    - Zero synthetic fallbacks: if backend services are offline, diagnostic errors and startup commands are displayed instead of fake numbers.
    - Displays live sparklines (last 30 real polls), endpoint breakdown, stacked stock bar, locked marketplace channels, and a measured poll log.
 2. **Shadow Mode (`SHADOW · PASSIVE READ-ONLY`)**
-   - Read-only passive observation view with deterministic `GEMINI.md` guardrail rule checks (`webhook_lag > 500ms`, `5xx > 3%`, `ΔRPS > 30 & stock < 50`).
-   - Optionally polls `GET <agentUrl>/shadow/latest` using a forward-compatible adapter supporting v1 `AgentDecision` / `AnalysisReport` and upcoming `MY-03` / `MY-06` v2 Shadow Mode counterfactual payloads.
+   - Includes two sub-tabs:
+     - **Live Shadow Observation:** Read-only passive view with deterministic `GEMINI.md` guardrail rule checks (`webhook_lag > 500ms`, `5xx > 3%`, `ΔRPS > 30 & stock < 50`) and optional `GET <agentUrl>/shadow/latest` polling (`MY-03` / `MY-06` forward-compatible).
+     - **Executive Report & Export (`SN-05`):** Aggregates captured live shadow observations (up to 500 polls) with zero synthetic metrics, supports fetching `GET <agentUrl>/shadow/report`, importing saved `.json` audit reports or decision arrays, editing pilot metadata (`customer_name`, `service_name`, `environment`, `region`, `notes`), exporting auditable **JSON**, and generating a print-ready **PDF Executive Summary**.
 3. **Simulation Mode (`SIMULATED · SYNTHETIC DEMO`)**
    - Client-side synthetic traffic waves, illustrative Before/After cards, assumption-based financial extrapolations, guided tour, and 2000ms watchdog toggle.
    - Every section carries an explicit `SIMULATED` badge.
@@ -22,7 +23,7 @@ Switch modes at any time from the top bar (also addressable via `?mode=live`, `?
 | :--- | :--- | :--- | :--- |
 | `VITE_INTERCEPTOR_URL` | `/proxy/interceptor` | `http://127.0.0.1:8080` | Base URL for `telemetry-interceptor` |
 | `VITE_STORE_URL` | `/proxy/store` | `http://127.0.0.1:8000` | Base URL for `target-store-service` |
-| `VITE_AGENT_URL` | `""` (optional) | `""` (optional) | Base URL for `agent-core` Shadow Mode (`GET /shadow/latest`) |
+| `VITE_AGENT_URL` | `""` (optional) | `""` (optional) | Base URL for `agent-core` Shadow Mode (`GET /shadow/latest`, `GET /shadow/report`) |
 
 Custom URLs can also be edited at runtime inside the **Endpoints** drawer (persisted in `localStorage`).
 
@@ -30,7 +31,7 @@ Custom URLs can also be edited at runtime inside the **Endpoints** drawer (persi
 ```bash
 npm install
 npm run dev      # http://localhost:3000 (uses Vite proxies for local services)
-node --test src/__tests__/telemetrySchemas.test.js
+node --test src/__tests__/telemetrySchemas.test.js src/__tests__/shadowReport.test.js
 npm run build
 ```
 

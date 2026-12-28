@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SpandanDK189/pulseguard/target-store-service/connectors/oms"
 	"github.com/SpandanDK189/pulseguard/target-store-service/models"
 	"github.com/SpandanDK189/pulseguard/target-store-service/store"
 )
@@ -364,5 +366,60 @@ func TestAsyncTelemetryForwarding(t *testing.T) {
 	case extra := <-received:
 		t.Fatalf("unexpected extra telemetry event: %+v", extra)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+type recordingOMS struct {
+	oms.MockAdapter
+	lastLockKey string
+	lockCalls   int
+}
+
+func (r *recordingOMS) Name() string { return "recording-oms" }
+func (r *recordingOMS) Mode() string { return "sandbox" }
+func (r *recordingOMS) LockStock(ctx context.Context, req oms.LockRequest) (oms.LockResult, error) {
+	r.lastLockKey = req.IdempotencyKey
+	r.lockCalls++
+	return r.MockAdapter.LockStock(ctx, req)
+}
+
+func TestOMSStatusAndLockDispatch(t *testing.T) {
+	t.Setenv("CHECKOUT_DELAY_MS", "0")
+	t.Setenv("MAX_CONCURRENCY", "10")
+	t.Setenv("INITIAL_STOCK", "50")
+
+	rec := &recordingOMS{MockAdapter: *oms.NewMockAdapter()}
+	h := NewServerWithOMS(store.New(), "", rec)
+
+	stRR := doJSON(t, h, http.MethodGet, "/api/oms/status", nil, nil)
+	if stRR.Code != http.StatusOK {
+		t.Fatalf("GET /api/oms/status = %d, want 200", stRR.Code)
+	}
+	var st models.OMSStatusResponse
+	if err := json.Unmarshal(stRR.Body.Bytes(), &st); err != nil {
+		t.Fatalf("decode oms status: %v", err)
+	}
+	if st.Provider != "recording-oms" || st.Mode != "sandbox" || !st.Healthy {
+		t.Fatalf("unexpected oms status: %+v", st)
+	}
+
+	lRR := doJSON(t, h, http.MethodPost, "/api/inventory/lock", map[string]any{
+		"idempotency_key":         "oms-sync-key-1",
+		"sku":                     "PROD-FLASH-001",
+		"safety_stock_lock_units": 10,
+		"channels":                []string{"amazon"},
+	}, nil)
+	if lRR.Code != http.StatusOK {
+		t.Fatalf("lock failed: %d %s", lRR.Code, lRR.Body.String())
+	}
+	var resp models.InventoryLockResponse
+	if err := json.Unmarshal(lRR.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode lock resp: %v", err)
+	}
+	if resp.OMSProvider != "recording-oms" || resp.OMSSyncStatus != "SYNCED" {
+		t.Fatalf("unexpected OMS sync fields: %+v", resp)
+	}
+	if rec.lockCalls != 1 || rec.lastLockKey != "oms-sync-key-1" {
+		t.Fatalf("expected OMS lock dispatch with key oms-sync-key-1, got calls=%d key=%q", rec.lockCalls, rec.lastLockKey)
 	}
 }
